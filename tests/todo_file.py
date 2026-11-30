@@ -31,6 +31,9 @@ INDIRECT = [
 ]
 LAYOUT = ["A来自直接上级-单独通知", "A来自直接上级-全组大群通知", "A来自直接上级-组内组小群通知", "A来自直接上级-汇总",
           "来自直接上级未完成", "B来自间接上级-单独通知", "B来自间接上级-汇总", "来自间接上级未完成"]
+# the standard 8 rows, without 未完成 (as in some colleagues' files)
+STANDARD = ["A来自直接上级-单独通知", "A来自直接上级-全组大群通知", "A来自直接上级-组内组小群通知", "A来自直接上级-汇总",
+            "B来自间接上级-单独通知", "B来自间接上级-全组大群通知", "B来自间接上级-组内组小群通知", "B来自间接上级-汇总"]
 
 
 def list_sheet(ws, rows):
@@ -56,7 +59,7 @@ def list_sheet(ws, rows):
     ws.auto_filter.ref = f"A1:F{ws.max_row}"
 
 
-def make(path):
+def make(path, layout=LAYOUT):
     wb = openpyxl.Workbook()
     list_sheet(wb.active, DIRECT)
     wb.active.title = "01日常清单-直接上级"
@@ -65,13 +68,12 @@ def make(path):
     ws.append(["年度", "月份", "统计", "新增编码记录数"] + [f"D {d:02d}" for d in range(1, 32)] + ["月汇总"])
     for month in (22610, 22611):
         start = ws.max_row + 1
-        for i, label in enumerate(LAYOUT):
+        for i, label in enumerate(layout):
             r = start + i
             ws.append([227 if month == 22611 else 226, month, 1, label])
             if "汇总" in label:
-                first = start if label[0] == "A" else start + 5
-                last = start + 2 if label[0] == "A" else start + 5
-                ws.cell(r, 3).value = f"=SUM(C{first}:C{last})"
+                mine = [start + k for k, x in enumerate(layout) if x[0] == label[0] and "汇总" not in x]
+                ws.cell(r, 3).value = f"=SUM(C{min(mine)}:C{max(mine)})"
             for c in range(1, 37):
                 cell = ws.cell(r, c)
                 cell.border, cell.font = BOX, Font(name="等线", size=10)

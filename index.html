@@ -2277,6 +2277,24 @@ function openPerDay(list, m) {
   }
   return out;
 }
+// a cell style like style s but with a solid yellow fill (added to styles.xml once per style)
+function yellowStyle(B, s) {
+  const file = "xl/styles.xml"; if (!B.get(file)) return s;
+  const cache = B.yellow ||= {}; if ((s || "0") in cache) return cache[s || "0"];
+  const d = B.stylesDoc ||= xml(B.text(file));
+  const fills = d.getElementsByTagName("fills")[0], xfs = d.getElementsByTagName("cellXfs")[0];
+  if (B.yellowFill == null) {
+    const f = d.createElementNS(NS, "fill"), p = d.createElementNS(NS, "patternFill"), fg = d.createElementNS(NS, "fgColor"), bg = d.createElementNS(NS, "bgColor");
+    p.setAttribute("patternType", "solid"); fg.setAttribute("rgb", "FFFFFF00"); bg.setAttribute("indexed", "64");
+    p.append(fg, bg); f.append(p); fills.append(f);
+    B.yellowFill = fills.getElementsByTagName("fill").length - 1; fills.setAttribute("count", B.yellowFill + 1);
+  }
+  const base = xfs.getElementsByTagName("xf")[+(s || 0)], xf = base ? base.cloneNode(true) : d.createElementNS(NS, "xf");
+  xf.setAttribute("fillId", B.yellowFill); xf.setAttribute("applyFill", "1"); xfs.append(xf);
+  const n = xfs.getElementsByTagName("xf").length; xfs.setAttribute("count", n);
+  B.put(file, xmlText(d));
+  return cache[s || "0"] = String(n - 1);
+}
 function fillStatsRebuild(B, sheet) {
   const d = xml(B.text(sheet.file)), sd = d.getElementsByTagName("sheetData")[0];
   const rows = [...sd.getElementsByTagName("row")];
@@ -2290,6 +2308,16 @@ function fillStatsRebuild(B, sheet) {
     : STAT_ROWS.map(([, l]) => ({ label: l, row: rows.find(r => r !== header && label(r) === l) || rows.find(r => +r.getAttribute("r") === 2) || null }));
   const kindOf = l => statKind(l);
   if (!hasBoss()) layout = layout.filter(({ label: l }) => { const k = kindOf(l); return !(k.key && k.key[0] === "B") && k.sum !== "B" && k.open !== "indirect"; });
+  // every list always has its yellow 未完成 row (owner, 2026-11-30: the group's files differ, this tool always has them):
+  // a file without one gets it after that list's 汇总 row, with the look of its count rows and a yellow fill
+  [["A", "direct", "来自直接上级未完成"], ["B", "indirect", "来自间接上级未完成"]].forEach(([letter, list, l]) => {
+    if ((list === "indirect" && !hasBoss()) || layout.some(x => kindOf(x.label).open === list)) return;
+    const mine = layout.map((x, i) => [x, i]).filter(([x]) => { const k = kindOf(x.label); return (k.key && k.key[0] === letter) || k.sum === letter; });
+    if (!mine.length) return;
+    const at = (mine.find(([x]) => kindOf(x.label).sum === letter) || mine[mine.length - 1])[1] + 1;
+    const like = (mine.find(([x]) => kindOf(x.label).key) || mine[0])[0].row;
+    layout.splice(at, 0, { label: l, row: like, yellow: true });
+  });
   // every day cell of a row gets the style most of its day cells have (older versions left some without borders)
   const look = t => {
     const st = styleMap(t), n = {};
@@ -2298,7 +2326,7 @@ function fillStatsRebuild(B, sheet) {
     if (day) for (let k = 1; k <= 31; k++) st[4 + k] = day;
     return st;
   };
-  const styles = layout.map(({ row }) => (row ? look(row) : {}));
+  const styles = layout.map(({ row, yellow }) => { const st = row ? look(row) : {}; if (yellow) for (let k = 1; k <= 36; k++) st[k] = yellowStyle(B, st[k]); return st; });
   rows.forEach(r => { if (r !== header) sd.removeChild(r); });
   const vals = statValues();
   const dataMonths = Object.keys(vals).map(k => k.split("|")[0]).sort();

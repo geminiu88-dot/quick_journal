@@ -178,6 +178,10 @@ On preview 2026-11-27, main page since 2026-11-30.
   count rows above it; **未完成** = tasks of that list still open at the end of
   that day (closed = 打X登记日期, else the date of its last note line);
   未完成's 月汇总 stays empty.
+- **未完成 rows always** (owner, 2026-11-30; the group's files differ, this
+  tool always has them): a file without 直接上级未完成 / 间接上级未完成 gets
+  it right after that list's 汇总 row, with the look of its count rows and a
+  yellow fill. 间接上级未完成 only with a 01间接上级 sheet.
 - Months: from the **first month of the imported sheet** (else the first
   task's month) to this month. Mon-Fri up to today get a number (0 when
   none), Sat/Sun stay empty (no holidays). The 月份 filter shows this month.
@@ -202,7 +206,7 @@ untrustworthy). What a download keeps, checked by `tests/test_export.py`:
 - Kept per sheet: header row, column widths, frozen header, the 先前已传 filter
   (rows with 1 hidden), tab colour, zoom.
 - 02新增统计: every row has the look (fill colour, borders, font, height) of
-  the row with the same label in the file's last month, e.g. yellow 未完成 rows;
+  the row with the same label in the file's last month (added 未完成 rows: yellow);
   the day cells of a row all get one bordered style.
 - Sheets the page doesn't fill (03, 须知, F sheets' pictures) go out byte for
   byte. Excel recalculates formulas on opening.

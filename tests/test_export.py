@@ -2,7 +2,7 @@
 
 Rules (README "日常清单 Excel"): the 01 sheets follow the code's letter; unreadable codes go on their
 own sheet and aren't counted; oldest code first; each task keeps its row's look and comment;
-02新增统计 takes the file's own month layout (incl. 未完成 rows), from the file's first month.
+02新增统计 takes the file's own month layout, from the file's first month; 未完成 rows always (yellow).
 """
 import os
 import tempfile
@@ -16,11 +16,11 @@ TMP = tempfile.mkdtemp()
 _cache = {}
 
 
-def imported(day="2026-11-27"):
+def imported(day="2026-11-27", file=None):
     """The page with the made-up file imported (confirm answered OK)."""
     j = Journal(day)
     j.pg.click("#tabTodo")
-    j.pg.set_input_files("#xlsxIn", todo_file.make(os.path.join(TMP, "日常清单-B01组-测试-20261126.xlsx")))
+    j.pg.set_input_files("#xlsxIn", file or todo_file.make(os.path.join(TMP, "日常清单-B01组-测试-20261126.xlsx")))
     j.pg.wait_for_function("TD().items.length > 0")
     return j
 
@@ -99,6 +99,25 @@ def test_stats_keep_the_files_layout_and_colours():
     assert s["A来自直接上级-单独通知"][10].fill.fgColor.rgb in (None, "00000000")
     months = sorted({str(r[1]) for r in wb["02新增统计"].iter_rows(min_row=2, values_only=True)})
     assert months == ["22610", "22611"]                                     # from the file's first month
+
+
+def test_stats_always_have_yellow_open_rows():
+    # a file whose months have only the standard 8 rows: each list's 未完成 row is added after its 汇总, yellow
+    j = imported(file=todo_file.make(os.path.join(TMP, "standard.xlsx"), todo_file.STANDARD))
+    with j.pg.expect_download() as d:
+        j.js("downloadXlsx()")
+    path = os.path.join(TMP, "standard-out.xlsx")
+    d.value.save_as(path)
+    j.done()
+    s = stats(openpyxl.load_workbook(path), "22611")
+    want = todo_file.STANDARD[:4] + ["来自直接上级未完成"] + todo_file.STANDARD[4:] + ["来自间接上级未完成"]
+    assert list(s) == want, list(s)
+    for label in ("来自直接上级未完成", "来自间接上级未完成"):
+        assert all(c.fill.fgColor.rgb == todo_file.YELLOW for c in s[label][:36]), label
+        assert s[label][10].border.left.style == "thin"                    # the look of the count rows, plus yellow
+    assert s["A来自直接上级-单独通知"][10].fill.fgColor.rgb in (None, "00000000")
+    assert [s["来自直接上级未完成"][3 + d].value for d in (3, 5, 10, 26)] == [1, 0, 1, 2]
+    assert s["来自直接上级未完成"][35].value is None                          # 月汇总 empty
 
 
 def test_stats_counts():
