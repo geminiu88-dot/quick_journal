@@ -20,6 +20,9 @@ exact format on the right, made from the form. 「复制日志」 copies that te
 - **Automatic:** date codes (MMDD), hours total, ISO week no., `+`/`-`
   (`+` = item changed today), plan dates checked (must be after today), items
   ended with `X` disappear the next day, 登记 counts per category, client counts.
+- **Date box (日期):** a day picked by hand stays picked in that tab, also after a
+  reload, and the box is yellow while it isn't today; pick today to go back. A
+  new tab starts on today. Number boxes grow to show their whole grey hint.
 - **A new day** (first time the page is opened after the last entry; days not
   opened don't count): hours and ▲每日回顾 start empty, last values shown in
   grey. **Friday:** ●●每周回顾 starts empty and is dated today; its counts

@@ -145,6 +145,7 @@
   .irow.small { font-size: 12px; color: var(--muted); margin-top: 4px; }
   .irow.small button, .irow.small input { font-size: 12px; padding: 1px 6px; }
   input.short { width: 6em; }
+  #day.picked { background: #fff3a8; border-color: #e0b400; }
   input.prod { width: 16em; }
   .irow.qty { gap: 4px 14px; margin: 4px 0; }
   .num { font-size: 13px; white-space: nowrap; }
@@ -227,7 +228,7 @@
 <body>
 <div class="bar">
   <span class="tabs"><button id="tabJournal">日志</button><button id="tabTodo">日常清单</button><button id="tabEval">评估单</button><button id="tabErp">旧ERP书签</button><button id="tabSizes">尺码</button></span>
-  日期 <input type="date" id="day">
+  日期 <input type="date" id="day" autocomplete="off">
   <span class="jonly"><button class="main" id="copy">复制日志</button>
   <button id="week" title="把每周回顾的日期和统计数字更新到今天">周五更新统计</button>
   <button id="hist">以前的日志</button>
@@ -323,6 +324,10 @@ function mmddToDate(s, ref) {
 }
 
 let DAY = new Date(); DAY = new Date(DAY.getFullYear(), DAY.getMonth(), DAY.getDate());
+// a day picked by hand in the date box stays picked in this tab, also after a reload (owner, 2026-11-30);
+// a new tab starts on today
+const DAY_KEY = "journal-picked-day";
+try { const p = sessionStorage.getItem(DAY_KEY); if (p && /^\d{4}-\d\d-\d\d$/.test(p)) DAY = fromIso(p); } catch (e) {}
 const today = () => iso(DAY);
 const T = () => mmdd(DAY);
 
@@ -836,6 +841,7 @@ const FIELD_HELP = {
 };
 const kindOf = k => (FIELD_HELP[k] || [])[2] || "";
 
+const fitCtx = document.createElement("canvas").getContext("2d");   // measures text, for boxes that grow to their text
 let EXAMPLE = null;   // the template's example values, shown in empty boxes
 function specFields(sec, spec) {
   EXAMPLE ||= seed().f;
@@ -846,6 +852,13 @@ function specFields(sec, spec) {
     const prev = S.prev && S.prev.f && S.prev.f[p.f];
     const f = el("label", short ? "field short" : "field"); f.append(el("span", "flabel", label));
     const box = textBox(() => S.f[p.f] || "", v => { S.f[p.f] = v; }, prev ? "上次：" + prev : "例：" + (EXAMPLE[p.f] || ""), !short);
+    if (short) {   // a number box grows to show its whole grey hint or what is typed, never cut off (owner, 2026-11-30)
+      box.title = box.placeholder;
+      const fit = () => { if (!box.isConnected) return; const cs = getComputedStyle(box);
+        fitCtx.font = cs.font; const w = fitCtx.measureText(box.value || box.placeholder).width + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + 6;
+        box.style.width = Math.max(110, Math.ceil(w)) + "px"; };
+      queueMicrotask(fit); box.addEventListener("input", fit);
+    }
     if (kind !== "o" && !p.pre) refreshers.push(() => box.classList.toggle("bad", !(S.f[p.f] || "").trim()));
     f.append(box);
     if (prev && !short) {
@@ -1275,8 +1288,15 @@ function parseJournal(raw, mark = {}) {
 const dayInput = document.getElementById("day");
 dayInput.value = today();
 const realToday = () => { const n = new Date(); return iso(new Date(n.getFullYear(), n.getMonth(), n.getDate())); };
-let pickedDay = false;   // true while a past day is chosen by hand in the date box
-dayInput.addEventListener("change", () => { if (!dayInput.value) return; DAY = fromIso(dayInput.value); pickedDay = dayInput.value !== realToday(); render(); });
+let pickedDay = false;   // true while another day than today is chosen by hand in the date box (the box is yellow)
+function markPicked() {
+  pickedDay = today() !== realToday();
+  dayInput.classList.toggle("picked", pickedDay);
+  dayInput.title = pickedDay ? "不是今天：这是手动选的日期（选回今天就恢复）" : "";
+  try { if (pickedDay) sessionStorage.setItem(DAY_KEY, today()); else sessionStorage.removeItem(DAY_KEY); } catch (e) {}
+}
+markPicked();
+dayInput.addEventListener("change", () => { if (!dayInput.value) return; DAY = fromIso(dayInput.value); markPicked(); render(); });
 // a page left open overnight moves to the new day when you come back to it (else the journal date and
 // the 02新增统计 zeros stay on yesterday)
 function followClock() {
@@ -1284,6 +1304,9 @@ function followClock() {
   DAY = fromIso(realToday()); dayInput.value = today(); render();
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) followClock(); });
+// a tab the browser put to sleep (or restored after a restart) is reloaded with the date box as it was:
+// the box must always show the page's day (2026-11-30: box said 1127, the page counted from 1130)
+window.addEventListener("pageshow", () => { followClock(); if (dayInput.value !== today()) dayInput.value = today(); });
 window.addEventListener("focus", followClock);
 
 document.getElementById("copy").addEventListener("click", async () => {

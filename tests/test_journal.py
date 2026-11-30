@@ -158,3 +158,37 @@ def test_backup_and_restore():
     assert k.js("S.f.w5") == "备份测试"
     assert k.text() == j.text()
     j.done(), k.done()
+
+
+def test_date_box_always_shows_the_pages_day():
+    # a sleeping tab comes back with its old date box value restored by the browser (2026-11-30 bug)
+    j = Journal("2026-11-30")
+    j.js("document.getElementById('day').value = '2026-11-27'; window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+    assert j.js("[today(), document.getElementById('day').value]") == ["2026-11-30", "2026-11-30"]
+    assert j.pg.get_attribute("#day", "autocomplete") == "off"
+    j.done()
+
+
+def test_picked_day_survives_reload_and_is_yellow():
+    j = Journal("2026-11-30")
+    j.pg.fill("#day", "2026-11-27")
+    assert j.js("[today(), document.getElementById('day').classList.contains('picked')]") == ["2026-11-27", True]
+    j.pg.reload()
+    assert j.js("[today(), document.getElementById('day').value, document.getElementById('day').classList.contains('picked')]") == ["2026-11-27", "2026-11-27", True]
+    j.pg.fill("#day", "2026-11-30")          # back to today: not yellow, and a reload stays on today
+    j.pg.reload()
+    assert j.js("[today(), document.getElementById('day').classList.contains('picked')]") == ["2026-11-30", False]
+    j.done()
+
+
+def test_number_box_shows_its_whole_hint():
+    j = Journal("2026-11-27")
+    j.set("S.prev = { f: { w8a: '不知，E组没给数据' }, hours: [] }; S.f.w8a = ''")
+    # the hint's width in the box's font must fit inside the box
+    w = j.pg.eval_on_selector_all(".field.short input", """bs => bs.filter(b => !b.value).map(b => { const s = document.createElement('span'), cs = getComputedStyle(b);
+        s.style.font = cs.font; s.style.position = 'absolute'; s.style.whiteSpace = 'pre'; s.textContent = b.placeholder; document.body.append(s);
+        const room = b.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth);
+        const ok = s.offsetWidth <= room + 1; s.remove(); return [b.placeholder, ok]; })""")
+    cut = [p for p, fits in w if not fits]
+    assert not cut, cut
+    j.done()
