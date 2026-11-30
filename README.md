@@ -149,8 +149,7 @@ exact format on the right, made from the form. 「复制日志」 copies that te
 
 Decided by the owner on 2026-11-27 (a colleague's export had wrong 02新增统计
 numbers; checked against a long-used real file, which stays out of this repo).
-**On preview since 2026-11-27; the main page still keeps the imported layout
-until the release.**
+On preview 2026-11-27, main page since 2026-11-30.
 
 **Which sheet a task goes on** — by its code, at every download:
 - no letter (`1120-01`) → **01日常清单-间接上级** (the big boss's own list); a
