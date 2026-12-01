@@ -209,5 +209,5 @@ document.getElementById("evTxt").addEventListener("click", () => {
   save();
   // Windows line ends + a BOM, so Notepad and Word open the Chinese correctly
   const blob = new Blob(["﻿" + evText(e).replace(/\n/g, "\r\n") + "\r\n"], { type: "text/plain;charset=utf-8" });
-  const a = el("a"); a.href = URL.createObjectURL(blob); a.download = evFile(e); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  downloadBlob(blob, evFile(e));
 });

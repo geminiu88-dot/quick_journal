@@ -259,6 +259,14 @@ build step; plain scripts need nothing installed and open from the folder.)
 | `js/start.js` | tabs, the Excel buttons, start-up (loaded last) |
 | `sizes.html`, `erp.html` | 尺码 and 旧ERP书签 tabs (`erp.html` is made by smol_system: never edit it here) |
 
+**Where a rule lives** (2026-12-02): the saved data has a version number
+(`S.v`). When its shape changes, raise `DATA_VERSION` in `js/journal.js` and
+add a step to `upgrade()`, which runs once when the page opens, after
+「从备份恢复」 and after 「导入现有日志」; drawing the page never changes the
+data's shape. A to-do task's record lines are read in one place,
+`readNotes()` in `js/todo.js`. The three ways to pick the year of an MMDD
+date are in `js/dates.js`, each named for its rule.
+
 **Releasing:** `index.html`, `style.css` and `js/` go live together. Change the
 `?v=` date on the `<link>` and every `<script>` tag in `index.html` at each
 release, so a browser never mixes new and old files (GitHub Pages lets browsers

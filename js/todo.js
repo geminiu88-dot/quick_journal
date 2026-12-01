@@ -63,6 +63,8 @@ function source(code) { const m = (code || "").trim().toUpperCase().match(CODE_R
 // The record lines ARE the task's state (须知 5/6, the group's Excel rule): each line starts with its date (MMDD), the
 // last line ends with the plan date (MMDD; 9999 = no deadline) or with X once the task is closed. Everything that
 // needs the state of a task (status, red checks, the card's bar, the Excel, the counts) reads it here (2026-12-02).
+// 9999 as a to-do plan date = kept open with no deadline (owner, 2026-11-26)
+const FOREVER = "9999";
 function noteLines(x) { return x.notes.split("\n").map(l => l.trim()).filter(Boolean); }
 // the plan date at the end of a record line: 4 digits after something else, not on a closed line
 function linePlan(l) { const m = !/[Xx]$/.test(l) && l.length > 4 && l.match(/(\d{4})$/); return m ? m[1] : ""; }
@@ -219,8 +221,8 @@ function renderTodo() {
   add.append(ta, b); head.append(add);
   const find = el("input"); find.type = "search"; find.placeholder = "搜索（编码 / 描述 / 备注，也搜已收官）"; find.value = search; find.className = "find";
   find.addEventListener("input", () => { search = find.value.trim(); renderCols(); });
-  const counts = el("span", "legend"); counts.id = "todoCounts";
-  head.append(find, counts); showCounts();
+  const countsBox = el("span", "legend"); countsBox.id = "todoCounts";
+  head.append(find, countsBox); showCounts();
   todoEl.append(head);
   const cols = el("div", "todocols"); cols.id = "todoCols"; todoEl.append(cols);
   renderCols();
@@ -324,9 +326,7 @@ function sayPlan(value, said, forever) {
   said.classList.toggle("bad", !!v && !(ok && days > 0));
   return ok ? v : "";
 }
-// the last record line: its date at the start, the plan date at the end ("1126已查收，等回复1130"), X when closed
-// 9999 as a to-do plan date = kept open with no deadline (owner, 2026-11-26)
-const FOREVER = "9999";
+// ---------- a task's card ----------
 function card(x) {
   const td = TD(), box = el("div", "card"), f = isF(x);
   const top = el("div", "cardtop");
@@ -378,7 +378,7 @@ function card(x) {
   if (x.comment) { const c = el("details", "cmt"); c.append(el("summary", "", "Excel 批注"), el("pre", "", x.comment)); box.append(c); }
   box.append(older, notes, btns);
 
-  const fit = () => { notes.style.height = "auto"; notes.style.height = notes.scrollHeight + 2 + "px"; };
+  const fit = autosize(notes);      // grows with its text (also while typing)
   const paint = () => {
     const ls = x.notes.replace(/\s+$/, "").split("\n"), k = expanded ? 0 : Math.max(0, ls.length - SHOW_LINES);
     hidden = ls.slice(0, k); notes.value = ls.slice(k).join("\n");
@@ -397,7 +397,7 @@ function card(x) {
   code.addEventListener("input", () => { x.code = code.textContent.trim().toUpperCase(); changedItem(); });
   desc.addEventListener("input", () => { x.desc = desc.textContent; changedItem(); });
   [code, desc].forEach(e => e.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); e.blur(); } }));
-  notes.addEventListener("input", () => { x.notes = [...hidden, notes.value].join("\n"); x.keptOk = false; fit(); bar(); changedItem(); });
+  notes.addEventListener("input", () => { x.notes = [...hidden, notes.value].join("\n"); x.keptOk = false; bar(); changedItem(); });
   const appendLine = s => { x.notes = x.notes.replace(/\s+$/, "") + (x.notes.trim() ? "\n" : "") + s; x.keptOk = false; paint(); changedItem(); };
   upd.addEventListener("click", () => {
     if (readNotes(x).last !== T()) appendLine(T());
@@ -410,6 +410,6 @@ function card(x) {
     else { if (last === T()) x.notes = x.notes.replace(/\s+$/, "").slice(0, -4).replace(/\s+$/, ""); appendLine(T() + "已处理。X"); }
     const i = notes.value.lastIndexOf("已处理"); if (i >= 0) { notes.focus(); notes.setSelectionRange(i, i + 3); }
   });
-  show(); paint(); setTimeout(fit);
+  show(); paint();
   return box;
 }

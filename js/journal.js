@@ -98,10 +98,11 @@ const DATA_VERSION = 1;
 function upgrade(s) {
   if ((s.v || 0) < 1) {
     if (!s.entries) s.entries = entriesFromHours(s.hours || []);          // typed hours, before time entries
+    delete s.hours; if (s.prev) delete s.prev.hours; Object.values(s.days || {}).forEach(d => delete d.hours);
     (s.clients || []).forEach(upgradeClient);                              // quantity text, before the number boxes
     migrateFields(s.f); migrateFields(s.prev && s.prev.f);                 // one box per line, before 2026-11-23
-    allItems(s).forEach(x => { delete x.edited; delete x.edits; });       // +/- comes from the last journal (2026-12-01)
-    if (s.todo) delete s.todo.openLog;                                     // a daily count nobody read (2026-12-01)
+    allItems(s).forEach(x => { delete x.edited; delete x.edits; delete x.sendDay; });   // +/- comes from the last journal (2026-12-01)
+    if (s.todo) ["openLog", "importDay", "statsBase"].forEach(k => delete s.todo[k]);    // fields nobody reads (2026-12-01)
   }
   s.todo ||= { items: [], sends: [] };
   // 日常清单 file name = your own part (editable) + "-" + the date, e.g. 日常清单-B01组-15.Arthur-20261019.xlsx
@@ -114,23 +115,21 @@ function upgrade(s) {
 function allItems(s) { return [...(s.remind || []), ...(s.focus || []), ...(s.c1none || []), ...(s.c2 || []), ...(s.clients || []).flatMap(c => c.lines.flatMap(l => l.items))]; }
 
 // ---------- a new day ----------
-// Each day keeps its own hours, daily boxes and 工时 entries (S.days, last 60 days; owner, 2026-12-01): picking an
+// Each day keeps its own daily boxes and 工时 entries (S.days, last 60 days; owner, 2026-12-01): picking an
 // earlier day shows that day as it was, a day never opened starts empty with the last typed values as grey hints.
 // The tracking lines (持续关注, clients, to-dos) are one shared list with their own dates.
 // Nothing happens by itself on a new day: the weekly review is started by the 周五更新统计 button (Fridays only,
 // owner, 2026-12-01: not there on Friday = not updated); week numbers follow the date (syncWeekItems).
-const DAY_PARTS = ["hours", "entries"];
 function dayCopy() {
   const f = {}, raw = {};
   fieldsOf(DAILY).forEach(k => { if (S.f[k]) f[k] = S.f[k]; });
   DAILY.forEach(sp => { if (S.raw && S.raw[sp[0]] != null) raw[sp[0]] = S.raw[sp[0]]; });
-  return JSON.parse(JSON.stringify({ f, raw, hours: S.hours, entries: S.entries || [] }));
+  return JSON.parse(JSON.stringify({ f, raw, entries: S.entries || [] }));
 }
 function dayLoad(c) {
   fieldsOf(DAILY).forEach(k => { S.f[k] = c ? c.f[k] || "" : ""; });
   DAILY.forEach(sp => { if (S.raw) delete S.raw[sp[0]]; if (c && c.raw[sp[0]] != null) (S.raw ||= {})[sp[0]] = c.raw[sp[0]]; });
-  if (c) DAY_PARTS.forEach(k => { S[k] = JSON.parse(JSON.stringify(c[k])); });
-  else { S.hours.forEach(h => { h.h = ""; h.note = ""; }); S.entries = []; }
+  S.entries = c ? JSON.parse(JSON.stringify(c.entries || [])) : [];
 }
 function newDay() {
   const cur = S.cur || S.lastDay, days = S.days ||= {};
@@ -140,7 +139,7 @@ function newDay() {
     const hints = { ...((S.prev && S.prev.f) || {}) };
     Object.keys(days).filter(d => d < today()).sort().forEach(d => Object.entries(days[d].f).forEach(([k, v]) => { if (v) hints[k] = v; }));
     Object.keys(S.f).forEach(k => { if (S.f[k] && !fieldsOf(DAILY).includes(k)) hints[k] = S.f[k]; });
-    S.prev = { f: hints, hours: [] };
+    S.prev = { f: hints };
     dayLoad(days[today()]);
     S.cur = today();
     Object.keys(days).sort().slice(0, -60).forEach(d => delete days[d]);
@@ -148,7 +147,7 @@ function newDay() {
   if (!S.lastDay || today() > S.lastDay) S.lastDay = today();
 }
 
-// ---------- starting content (the template's example) ----------
+// ---------- a tracked item: its line, its plan date, its +/- ----------
 // + = the item's line is not in the last journal saved before the journal's day (S.archive), word for word, the
 // sign left out; - = it is. Changing a line back gives - again (owner, 2026-12-01). No earlier journal = -.
 let lastJournal = { src: null, lines: null };
@@ -166,16 +165,19 @@ function itemBody(x, withCat) {
 }
 function changedToday(x, withCat) { const prev = lastJournalLines(); return !!prev && !prev.has(itemBody(x, withCat)); }
 function it(start, cat, text, plan) { return { start, cat, text, plan, closed: "" }; }
+function planOk(x) {
+  if (x.plan === "X") return true;
+  const p = nearestDay(x.plan, DAY); return !!p && p > DAY;
+}
+
+// ---------- starting content (the template's example) ----------
 function blank() {
-  return { v: DATA_VERSION, hours: HOUR_LABELS.map(label => ({ label, h: "", note: "" })), entries: [], f: {}, weekDate: iso(lastFriday(DAY)), weekSnap: null,
+  return { v: DATA_VERSION, entries: [], f: {}, weekDate: iso(lastFriday(DAY)), weekSnap: null,
     remind: [], focus: [], clients: [], c1none: [], c2: [], archive: {}, prev: null, lastDay: today(), cur: today(), days: {},
     todo: { items: [], sends: [], fileBase: "日常清单-B01组-姓名" }, evals: { list: [], names: [], cur: null } };
 }
 function seed() {
   const s = blank();
-  [["1", "MDC，TTT为主"], ["1.5", "淘图0.5，整理集体图0.5，下样单0.5"], ["0.5", "给HKM挑推30款0.5"],
-   ["1.5+", "找温州小凉鞋新工厂0.25，下样TRT 0.25，催样1+"], ["1-", "MDC条码处理 0.5-，TTS货期沟通0.5"],
-   ["0.5", "TRT"], ["0.5", "LFGW"], ["0.75", "日志0.25，做卫生0.5"]].forEach(([h, note], i) => Object.assign(s.hours[i], { h, note }));
   s.entries = [[0, "MDC，TTT为主", 60], [1, "淘图", 30], [1, "整理集体图", 30], [1, "下样单", 30], [2, "给HKM挑推30款", 30],
     [3, "找温州小凉鞋新工厂", 15], [3, "下样TRT", 15], [3, "催样", 60, "+"], [4, "MDC条码处理", 30, "-"], [4, "TTS货期沟通", 30],
     [5, "TRT", 30], [6, "LFGW", 30], [7, "日志", 15], [7, "做卫生", 30]].map(([cat, text, min, sign]) => ({ cat, text, min, sign: sign || "" }));
@@ -196,11 +198,11 @@ function seed() {
     w14n: "3", w14s: "5",
     w15n: "1", w15p: "2", w15d: "119", w15b: "如何如何", w15s: "4.5",
   };
-  s.remind = [it("W" + isoWeek(DAY), "", "周一传未完日常清单表，1020已传（或：1020无未完记录），下周", "1027", false)];
+  s.remind = [it("W" + isoWeek(DAY), "", "周一传未完日常清单表，1020已传（或：1020无未完记录），下周", "1027")];
   s.focus = [
     it("1021", "客诉", "某客投诉某事，已知会QC/QA，阿文已确认收到，1022如何如何", "1029"),
-    it(T(), "客诉", "AAA如何如何，已知会QC/QA，阿文已确认收到", "1027", true),
-    it(T(), "欠包装", "AAA某厂1款，如何如何", "1030", true),
+    it(T(), "客诉", "AAA如何如何，已知会QC/QA，阿文已确认收到", "1027"),
+    it(T(), "欠包装", "AAA某厂1款，如何如何", "1030"),
     it("1020", "测试未过", "AAA某厂1款，如何如何", "1030"),
     it("1017", "进度核对", "ABC进度表发哪些QC，进度目前没有问题", "1024"),
     it("1017", "进度核对", "DDD进度表发哪些QC，进度目前没有问题", "1024"),
@@ -252,14 +254,12 @@ const form = document.getElementById("form");
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 function calc(fn) { const s = el("span", "calc"); const r = () => { s.textContent = fn(); }; r(); refreshers.push(r); return s; }
+// hand the browser a file to save (the 下载 folder)
+function downloadBlob(blob, name) { const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 function xBtn(title, fn) { const b = el("button", "x", "×"); b.type = "button"; b.title = title; b.setAttribute("aria-label", title); b.addEventListener("click", fn); return b; }
 function ui(text, fn, title) { const s = el("span", "ui", text); if (title) s.title = title; s.addEventListener("click", fn); return s; }
 
-function planOk(x) {
-  if (x.plan === "X") return true;
-  const p = nearestDay(x.plan, DAY); return !!p && p > DAY;
-}
-
+// ---------- hours (工时) ----------
 // Hours are written the group leader's way: 4h15 = 4 hours 15 minutes, 4h = 4 hours, "+"/"-" at the end.
 // parseHours only reads old typed journals; new hours come from the time entries.
 function parseHours(text) {
@@ -273,8 +273,6 @@ function parseHours(text) {
   if ((m = t.match(/^(\d+)m$/))) return { min: +m[1], sign };
   return null;
 }
-function fmtHours(min, sign) { const h = Math.floor(min / 60), m = min % 60; return h + "h" + (m ? String(m).padStart(2, "0") : "") + (sign || ""); }
-function tidyHours(text) { const p = parseHours(text); return p && text.trim() ? fmtHours(p.min, p.sign) : text; }
 // Time is entered as a list of entries (category, what, hours, minutes), like a timesheet app.
 // Hours typed per category (saved by the page before time entries) become one entry per category (upgrade).
 function entriesFromHours(hours) {
@@ -312,6 +310,8 @@ function qtyFromText(t) {
   if (t.trim() && !Object.keys(q.orders).length && !u && !e) q.qtyOld = t;   // couldn't read it: shown as a hint
   return q;
 }
+// a new product line: no quantities yet
+const newLine = (product = "", items = []) => ({ product, orders: {}, est: "", unshipped: "", items });
 // a client saved by an older page (upgrade)
 function upgradeClient(c) {
   // a quantity line that an old import took for a product line: give it back to the line above
@@ -665,7 +665,7 @@ function itemList(sec, list, withCat) {
       mv.addEventListener("click", () => {
         const name = (x.text.match(/[A-Z][A-Z0-9]{2,3}/) || [""])[0], role = (x.text.match(/前后|前|后/) || ["前"])[0];
         list.splice(list.indexOf(x), 1);
-        S.clients.push({ name, role, lines: [{ product: "", qty: "", orders: {}, est: "", unshipped: "", items: [x] }] });
+        S.clients.push({ name, role, lines: [newLine("", [x])] });
         renderForm(); changed(); toast("已移到 C1有单老客，请填产品线和数量");
       });
       card.querySelector(".irow.small").append(mv);
@@ -814,10 +814,10 @@ function clientsSection() {
       itemList(pl, l.items, false);
       card.append(pl);
     });
-    card.append(addButton("产品线", () => { c.lines.push({ product: "", qty: "", orders: {}, est: "", unshipped: "", items: [] }); renderForm(); changed(); }));
+    card.append(addButton("产品线", () => { c.lines.push(newLine()); renderForm(); changed(); }));
     sec.append(card);
   });
-  sec.append(addButton("客户", () => { S.clients.push({ name: "", role: "前", lines: [{ product: "", qty: "", orders: {}, est: "", unshipped: "", items: [] }] }); renderForm(); changed(); }));
+  sec.append(addButton("客户", () => { S.clients.push({ name: "", role: "前", lines: [newLine()] }); renderForm(); changed(); }));
 }
 
 const keyed = (k, sec) => { sec.dataset.k = k; return sec; };
@@ -870,9 +870,9 @@ function syncWeekItems() {
 const SEND_LABEL = "周一传未完日常清单表";
 function sendReminder(x) {
   if (!/^W\d+$/.test(x.start) || !(x.text || "").startsWith(SEND_LABEL)) return;
-  const mon = iso(monday(DAY)), sends = (S.todo ? S.todo.sends : []).filter(s => s.day >= mon && s.day <= today()).map(s => s.day).sort();
-  x.sendDay = sends[0] || "";
-  x.text = SEND_LABEL + "，" + (x.sendDay ? mmdd(fromIso(x.sendDay)) + "已传" : mmdd(monday(DAY)) + "未传") + "，" + (/下周$/.test(x.text) ? "下周" : "");
+  const mon = iso(monday(DAY)), sends = S.todo.sends.filter(s => s.day >= mon && s.day <= today()).map(s => s.day).sort();
+  const sent = sends[0];
+  x.text = SEND_LABEL + "，" + (sent ? mmdd(fromIso(sent)) + "已传" : mmdd(monday(DAY)) + "未传") + "，" + (/下周$/.test(x.text) ? "下周" : "");
 }
 function render() {
   newDay();
@@ -1017,9 +1017,9 @@ function parseJournal(raw, mark = {}) {
         const r = t.match(/^(.+?)\s*(前后|前|后)\s*(.*)$/), w = t.match(/^(\S+)\s*(.*)$/);
         const [name, role, product] = r ? [r[1], r[2], r[3]] : [w[1], "", w[2]];
         client = { name: name.trim(), role, lines: [] }; s.clients.push(client);
-        pl = { id: newId(), product: product.trim(), orders: {}, est: "", unshipped: "", items: [] }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue;
+        pl = { id: newId(), ...newLine(product.trim()) }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue;
       }
-      if (client && t.length <= 20) { pl = { id: newId(), product: t, orders: {}, est: "", unshipped: "", items: [] }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue; }
+      if (client && t.length <= 20) { pl = { id: newId(), ...newLine(t) }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue; }
     }
     miss();
   }
@@ -1061,7 +1061,7 @@ document.getElementById("copy").addEventListener("click", async () => {
 // next week's 上周, dated the journal's day with the counts of that day. Only by this button, shown on Fridays.
 document.getElementById("week").addEventListener("click", () => {
   if (!confirm("清空每周回顾的方框，开始 " + T() + " 的每周回顾？（原来的值变成灰色提示）")) return;
-  const prev = (S.prev ||= { f: {}, hours: [] }).f ||= {};
+  const prev = (S.prev ||= { f: {} }).f ||= {};
   fieldsOf(WEEKLY).forEach(k => { if (S.f[k]) prev[k] = S.f[k]; });
   WEEKLY.forEach(sp => { if (S.raw) delete S.raw[sp[0]]; });
   const lastWeek = S.f.w15n || "";
@@ -1149,12 +1149,11 @@ impDo.addEventListener("click", () => {
 });
 
 document.getElementById("export").addEventListener("click", () => {
-  const a = el("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }));
-  a.download = "日志备份-" + today() + ".json"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  downloadBlob(new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }), "日志备份-" + today() + ".json");
 });
 document.getElementById("import").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { const d = JSON.parse(await f.text()); if (!d.hours || !d.focus) throw 0;
+  try { const d = JSON.parse(await f.text()); if (!d.focus) throw 0;
     if (!confirm("用备份文件替换现在的日志？")) return; S = upgrade(d); render(); toast("已恢复");
   } catch (err) { toast("这个文件不是日志备份"); }
   e.target.value = "";

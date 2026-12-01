@@ -65,14 +65,17 @@ function book(files) {
     direct: find(n => n.startsWith("01") && n.includes("直接")), indirect: find(n => n.startsWith("01") && n.includes("间接")), stats: find(n => n.startsWith("02")),
     unread: find(n => n.startsWith(UNREAD_SHEET)) };
 }
+// a cell's value as text: shared string, inline string or plain value
+function cellVal(B, c) {
+  if (!c) return "";
+  const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], is = c.getElementsByTagName("is")[0];
+  return t === "s" ? B.ss[+v.textContent] : t === "inlineStr" ? (is ? tText(is) : "") : v ? v.textContent : "";
+}
 function readRows(B, sheet) {
   const d = xml(B.text(sheet.file)), rows = [];
   [...d.getElementsByTagName("row")].forEach(r => {
     const cells = {};
-    [...r.getElementsByTagName("c")].forEach(c => {
-      const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], is = c.getElementsByTagName("is")[0];
-      cells[colNum(c.getAttribute("r"))] = t === "s" ? B.ss[+v.textContent] : t === "inlineStr" ? (is ? tText(is) : "") : v ? v.textContent : "";
-    });
+    [...r.getElementsByTagName("c")].forEach(c => { cells[colNum(c.getAttribute("r"))] = cellVal(B, c); });
     rows.push({ r: +r.getAttribute("r"), cells });
   });
   return rows;
@@ -277,8 +280,8 @@ function writeComments(B, sheet, d, notes) {
     if (B.get(relFile)) B.put(relFile, xmlText(relDoc));
     return;
   }
-  const newId = () => { let n = 1; while (rels.some(r => r.getAttribute("Id") === "rId" + n) || relDoc.querySelector('[Id="rId' + n + '"]')) n++; return "rId" + n; };
-  const add = (type, target) => { const r = relDoc.createElementNS(relDoc.documentElement.namespaceURI, "Relationship"); r.setAttribute("Id", newId()); r.setAttribute("Type", type); r.setAttribute("Target", target); relDoc.documentElement.append(r); return r; };
+  const freeRelId = () => { let n = 1; while (rels.some(r => r.getAttribute("Id") === "rId" + n) || relDoc.querySelector('[Id="rId' + n + '"]')) n++; return "rId" + n; };
+  const add = (type, target) => { const r = relDoc.createElementNS(relDoc.documentElement.namespaceURI, "Relationship"); r.setAttribute("Id", freeRelId()); r.setAttribute("Type", type); r.setAttribute("Target", target); relDoc.documentElement.append(r); return r; };
   const base = sheet.file.replace(/^xl\/worksheets\//, "").replace(/\.xml$/, "");
   if (!cRel) {
     cRel = add("http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments", "../comments_" + base + ".xml");
@@ -323,12 +326,17 @@ function writeComments(B, sheet, d, notes) {
     shapes.join("") + "</xml>");
   B.put(relFile, xmlText(relDoc));
 }
+// the 01直接上级 sheet as the start of another sheet (same columns and look): without its ids, page setup link,
+// comments, pictures, tab colour and "selected" mark, which belong to that sheet only
+function directSheetCopy(B) {
+  return B.text(B.direct.file).replace(/ xr:uid="\{[^}]*\}"/g, "").replace(/<pageSetup([^>]*?) r:id="[^"]*"/, "<pageSetup$1")
+    .replace(/<(legacyDrawing|drawing)[^>]*\/>/g, "").replace(/<tabColor[^>]*\/>/, "").replace(/ tabSelected="1"/, "");
+}
 // a new sheet for the tasks whose code can't be read, made from the 01直接上级 sheet (same columns and look)
 function addUnreadSheet(B) {
   const n = Math.max(0, ...B.files.map(f => +((f.name.match(/^xl\/worksheets\/sheet(\d+)\.xml$/) || [])[1] || 0))) + 1;
   const file = "xl/worksheets/sheet" + n + ".xml";
-  B.put(file, B.text(B.direct.file).replace(/ xr:uid="\{[^}]*\}"/g, "").replace(/<pageSetup([^>]*?) r:id="[^"]*"/, "<pageSetup$1")
-    .replace(/<(legacyDrawing|drawing)[^>]*\/>/g, "").replace(/<tabColor[^>]*\/>/, "").replace(/ tabSelected="1"/, ""));
+  B.put(file, directSheetCopy(B));
   const rels = B.rels.documentElement; let id = 1; while ([...rels.children].some(r => r.getAttribute("Id") === "rId" + id)) id++;
   const r = B.rels.createElementNS(rels.namespaceURI, "Relationship");
   r.setAttribute("Id", "rId" + id); r.setAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"); r.setAttribute("Target", "worksheets/sheet" + n + ".xml");
@@ -371,11 +379,6 @@ function filterRecentMonths(B, sheet, d, sd, lastRow) {
 
 // 02新增统计: blocks of rows per month, one column per day (E = day 1); rebuilt at every download (fillStatsRebuild)
 const DAY_COL = day => 4 + day, SUM_COL = 36;
-function cellVal(B, c) {
-  if (!c) return "";
-  const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], is = c.getElementsByTagName("is")[0];
-  return t === "s" ? B.ss[+v.textContent] : t === "inlineStr" ? (is ? tText(is) : "") : v ? v.textContent : "";
-}
 function rowCells(row) { const m = {}; [...row.getElementsByTagName("c")].forEach(c => { m[colNum(c.getAttribute("r"))] = c; }); return m; }
 function statKind(label) {
   const l = label.trim();
@@ -441,16 +444,15 @@ function fillStatsRebuild(B, sheet) {
   const lastBlock = months.length ? rows.filter(r => month(r) === months[months.length - 1]) : [];
   let layout = lastBlock.length ? lastBlock.map(r => ({ label: label(r), row: r }))
     : STAT_ROWS.map(([, l]) => ({ label: l, row: rows.find(r => r !== header && label(r) === l) || rows.find(r => +r.getAttribute("r") === 2) || null }));
-  const kindOf = l => statKind(l);
-  if (!hasBoss()) layout = layout.filter(({ label: l }) => { const k = kindOf(l); return !(k.key && k.key[0] === "B") && k.sum !== "B" && k.open !== "indirect"; });
+  if (!hasBoss()) layout = layout.filter(({ label: l }) => { const k = statKind(l); return !(k.key && k.key[0] === "B") && k.sum !== "B" && k.open !== "indirect"; });
   // every list always has its yellow 未完成 row (owner, 2026-11-30: the group's files differ, this tool always has them):
   // a file without one gets it after that list's 汇总 row, with the look of its count rows and a yellow fill
   [["A", "direct", "来自直接上级未完成"], ["B", "indirect", "来自间接上级未完成"]].forEach(([letter, list, l]) => {
-    if ((list === "indirect" && !hasBoss()) || layout.some(x => kindOf(x.label).open === list)) return;
-    const mine = layout.map((x, i) => [x, i]).filter(([x]) => { const k = kindOf(x.label); return (k.key && k.key[0] === letter) || k.sum === letter; });
+    if ((list === "indirect" && !hasBoss()) || layout.some(x => statKind(x.label).open === list)) return;
+    const mine = layout.map((x, i) => [x, i]).filter(([x]) => { const k = statKind(x.label); return (k.key && k.key[0] === letter) || k.sum === letter; });
     if (!mine.length) return;
-    const at = (mine.find(([x]) => kindOf(x.label).sum === letter) || mine[mine.length - 1])[1] + 1;
-    const like = (mine.find(([x]) => kindOf(x.label).key) || mine[0])[0].row;
+    const at = (mine.find(([x]) => statKind(x.label).sum === letter) || mine[mine.length - 1])[1] + 1;
+    const like = (mine.find(([x]) => statKind(x.label).key) || mine[0])[0].row;
     layout.splice(at, 0, { label: l, row: like, yellow: true });
   });
   // every day cell of a row gets the style most of its day cells have (older versions left some without borders)
@@ -473,7 +475,7 @@ function fillStatsRebuild(B, sheet) {
     const open = { direct: openPerDay("direct", m), indirect: openPerDay("indirect", m) };
     const start = r, rowOf = {};       // label kind -> row numbers in this block, for the 汇总 formulas
     layout.forEach(({ label: l, row: t }, k) => {
-      const st = styles[k], row = d.createElementNS(NS, "row"), kind = kindOf(l);
+      const st = styles[k], row = d.createElementNS(NS, "row"), kind = statKind(l);
       row.setAttribute("r", r);
       ["s", "customFormat", "ht", "customHeight"].forEach(a => { if (t && t.getAttribute(a) != null) row.setAttribute(a, t.getAttribute(a)); });
       if (kind.key) (rowOf[kind.key[0]] ||= []).push(r);
@@ -544,10 +546,8 @@ async function buildXlsx() {
   const list = k => td.items.filter(x => sheetOf(x) === k);
   // a file with no 间接上级 sheet: those tasks are on 01直接上级 (sheetOf); a sheet that is empty in the file
   // gets the 直接上级 sheet's columns and header
-  const fromDirect = () => B.text(B.direct.file).replace(/ xr:uid="\{[^}]*\}"/g, "").replace(/<pageSetup([^>]*?) r:id="[^"]*"/, "<pageSetup$1")
-    .replace(/<(legacyDrawing|drawing)[^>]*\/>/g, "").replace(/<tabColor[^>]*\/>/, "").replace(/ tabSelected="1"/, "");
   rebuildList(B, "direct", list("direct").sort(order), srcs, B.text(B.direct.file));
-  if (B.indirect) { const own = B.text(B.indirect.file); rebuildList(B, "indirect", list("indirect").sort(order), srcs, /<row /.test(own) ? own : fromDirect()); }
+  if (B.indirect) { const own = B.text(B.indirect.file); rebuildList(B, "indirect", list("indirect").sort(order), srcs, /<row /.test(own) ? own : directSheetCopy(B)); }
   const unread = list("unread").sort(fileOrder);
   if (unread.length && !B.unread) addUnreadSheet(B);
   if (B.unread) rebuildList(B, "unread", unread, srcs, B.text(B.unread.file));
@@ -590,7 +590,7 @@ async function downloadXlsx() {
   const lost = await checkNoTaskLost(blob);
   if (lost && !confirm(lost + "\n\n仍然下载？（按“取消”不下载）")) return;
   const now = new Date(), name = fileName();
-  const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  downloadBlob(blob, name);
   td.sends.push({ day: today(), time: String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0") });
   td.sends = td.sends.slice(-200);
   syncWeekItems(); save(); renderTodo(); refresh();

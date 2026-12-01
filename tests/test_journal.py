@@ -218,8 +218,8 @@ def test_data_saved_by_an_older_page_is_brought_up_to_date():
     t = j.text()
     assert t[0] == "@邮件回复1h（回邮件）", t[0]
     assert "226单5000双，估4000双" in t
-    assert j.js("[S.v, 'edited' in S.focus[0], 'openLog' in S.todo, 'qty' in S.clients[0].lines[0], S.todo.fileBase]") == \
-        [1, False, False, False, "日常清单-B01组-姓名"]
+    assert j.js("[S.v, 'hours' in S, 'edited' in S.focus[0], 'openLog' in S.todo, 'qty' in S.clients[0].lines[0], S.todo.fileBase]") == \
+        [1, False, False, False, False, "日常清单-B01组-姓名"]
     j.done()
 
 
@@ -257,7 +257,7 @@ def test_picked_day_survives_reload_and_is_yellow():
 
 def test_number_box_shows_its_whole_hint():
     j = Journal("2026-11-27")
-    j.set("S.prev = { f: { w8a: '不知，E组没给数据' }, hours: [] }; S.f.w8a = ''")
+    j.set("S.prev = { f: { w8a: '不知，E组没给数据' } }; S.f.w8a = ''")
     # the hint's width in the box's font must fit inside the box
     w = j.pg.eval_on_selector_all(".field.short input", """bs => bs.filter(b => !b.value).map(b => { const s = document.createElement('span'), cs = getComputedStyle(b);
         s.style.font = cs.font; s.style.position = 'absolute'; s.style.whiteSpace = 'pre'; s.textContent = b.placeholder; document.body.append(s);

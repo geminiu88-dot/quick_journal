@@ -23,7 +23,7 @@ document.getElementById("xlsxIn").addEventListener("change", async e => {
     if (!confirm(`读到 ${r.items.length} 条记录（未结 ${open} 条）。用这个文件替换现在的日常清单？（这个文件也会成为以后下载的样子）`)) return;
     let id;
     try { id = await storeTemplate(r.bytes); } catch (err) { toast("浏览器存不下这个文件，没有导入：" + err.message); return; }
-    td.items = r.items; td.tally = r.items.length; td.fsheets = r.fsheets; td.templateId = id; td.importDay = today(); td.hasBoss = r.hasBoss; delete td.statsBase;
+    td.items = r.items; td.tally = r.items.length; td.fsheets = r.fsheets; td.templateId = id; td.hasBoss = r.hasBoss;
     // the imported file's name without its date part becomes the file name
     const m = f.name.replace(/\.xlsx$/i, "").match(/^(.*?)-\d{6,8}(-\d+)?$/); if (m) td.fileBase = m[1];
     IMAGES = null; openFolds = {};
