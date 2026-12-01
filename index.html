@@ -230,7 +230,7 @@
   <span class="tabs"><button id="tabJournal">日志</button><button id="tabTodo">日常清单</button><button id="tabEval">评估单</button><button id="tabErp">旧ERP书签</button><button id="tabSizes">尺码</button></span>
   日期 <input type="date" id="day" autocomplete="off">
   <span class="jonly"><button class="main" id="copy">复制日志</button>
-  <button id="week" title="把每周回顾的日期和统计数字更新到今天">周五更新统计</button>
+  <button id="week" title="周五：清空每周回顾的方框，日期和统计数字更新到今天">周五更新统计</button>
   <button id="hist">以前的日志</button>
   <button id="imp">导入现有日志</button>
   <button id="sample">格式范本</button>
@@ -399,44 +399,59 @@ function load() {
 }
 function save() {
   if (S.weekDate === today()) S.weekSnap = counts();   // weekly numbers follow the page on the update day, then stay
-  if (doc.childNodes.length) S.archive[today()] = journalText();
+  // a day is kept in 「以前的日志」 (and its own part, newDay) only when it has hours (owner, 2026-12-01)
+  if (doc.childNodes.length && hasHours()) S.archive[today()] = journalText(); else delete S.archive[today()];
   const days = Object.keys(S.archive).sort(); days.slice(0, -60).forEach(d => delete S.archive[d]);
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { msg("保存失败：浏览器不让存数据", true); }
 }
 
 // ---------- a new day ----------
-// Runs the first time the page is opened on a later day than the last entry. Days not opened don't exist.
-// Yesterday's typed values stay visible in grey inside the empty boxes.
+// Each day keeps its own hours, daily boxes and 工时 entries (S.days, last 60 days; owner, 2026-12-01): picking an
+// earlier day shows that day as it was, a day never opened starts empty with the last typed values as grey hints.
+// The tracking lines (持续关注, clients, to-dos) are one shared list with their own dates.
+// Nothing happens by itself on a new day: the weekly review is started by the 周五更新统计 button (Fridays only,
+// owner, 2026-12-01: not there on Friday = not updated); week numbers follow the date (syncWeekItems).
+const DAY_PARTS = ["hours", "entries"];
+function dayCopy() {
+  const f = {}, raw = {};
+  fieldsOf(DAILY).forEach(k => { if (S.f[k]) f[k] = S.f[k]; });
+  DAILY.forEach(sp => { if (S.raw && S.raw[sp[0]] != null) raw[sp[0]] = S.raw[sp[0]]; });
+  return JSON.parse(JSON.stringify({ f, raw, hours: S.hours, entries: S.entries || [] }));
+}
+function dayLoad(c) {
+  fieldsOf(DAILY).forEach(k => { S.f[k] = c ? c.f[k] || "" : ""; });
+  DAILY.forEach(sp => { if (S.raw) delete S.raw[sp[0]]; if (c && c.raw[sp[0]] != null) (S.raw ||= {})[sp[0]] = c.raw[sp[0]]; });
+  if (c) DAY_PARTS.forEach(k => { S[k] = JSON.parse(JSON.stringify(c[k])); });
+  else { S.hours.forEach(h => { h.h = ""; h.note = ""; }); S.entries = []; }
+}
 function newDay() {
-  if (S.lastDay && today() <= S.lastDay) return;
-  const last = S.lastDay ? fromIso(S.lastDay) : null;
-  // keep the last value that was actually typed (a box left empty keeps the older grey hint)
-  const old = S.prev || { f: {}, hours: [] };
-  S.prev = { f: { ...old.f }, hours: S.hours.map((h, i) => (h.h || h.note) ? { ...h } : (old.hours[i] || { ...h })) };
-  Object.keys(S.f).forEach(k => { if (S.f[k]) S.prev.f[k] = S.f[k]; });
-  S.hours.forEach(h => { h.h = ""; h.note = ""; });
-  S.entries = [];
-  fieldsOf(DAILY).forEach(k => { S.f[k] = ""; });
-  DAILY.forEach(sp => { if (S.raw) delete S.raw[sp[0]]; });
-  if (DAY.getDay() === 5) {
-    WEEKLY.forEach(sp => { if (S.raw) delete S.raw[sp[0]]; });                                  // Friday: weekly review starts empty, dated today
-    const lastWeek = S.f.w15n || "";                       // this week's 超30天样单数 becomes next week's 上周
-    fieldsOf(WEEKLY).forEach(k => { S.f[k] = ""; });
-    S.f.w15p = lastWeek;
-    S.weekDate = today();
+  const cur = S.cur || S.lastDay, days = S.days ||= {};
+  if (cur !== today()) {
+    if (cur && hasHours()) days[cur] = dayCopy(); else if (cur) delete days[cur];
+    // grey hints: the last value typed in each box on an earlier day (weekly boxes: as before, from the shared form)
+    const hints = { ...((S.prev && S.prev.f) || {}) };
+    Object.keys(days).filter(d => d < today()).sort().forEach(d => Object.entries(days[d].f).forEach(([k, v]) => { if (v) hints[k] = v; }));
+    Object.keys(S.f).forEach(k => { if (S.f[k] && !fieldsOf(DAILY).includes(k)) hints[k] = S.f[k]; });
+    S.prev = { f: hints, hours: [] };
+    dayLoad(days[today()]);
+    S.cur = today();
+    Object.keys(days).sort().slice(0, -60).forEach(d => delete days[d]);
   }
-  if (last && iso(monday(DAY)) !== iso(monday(last))) {      // first entry of a new week: W-items get the new week no.
-    const next = new Date(monday(DAY)); next.setDate(next.getDate() + 7);
-    S.remind.forEach(x => { if (/^W\d+$/.test(x.start)) { x.start = "W" + isoWeek(DAY); x.plan = mmdd(next); } });
-  }
-  S.lastDay = today();
+  if (!S.lastDay || today() > S.lastDay) S.lastDay = today();
 }
 
 // ---------- starting content (the template's example) ----------
+// + = the line was changed on the journal's day. Every day it was changed is kept (x.edits), so changing it on an
+// earlier day doesn't take the + off a later day (owner, 2026-12-01); x.edited = the last of them.
+const editedOn = x => x.edited === today() || (x.edits || []).includes(today()) || (!!x.sendDay && x.sendDay === today());
+function touchItem(x) {
+  x.edits = [...new Set([...(x.edits || []), ...(x.edited ? [x.edited] : []), today()])].sort().slice(-30);
+  x.edited = x.edits[x.edits.length - 1];
+}
 function it(start, cat, text, plan, plus) { return { start, cat, text, plan, edited: plus ? today() : "", closed: "" }; }
 function blank() {
   return { hours: HOUR_LABELS.map(label => ({ label, h: "", note: "" })), f: {}, weekDate: iso(lastFriday(DAY)), weekSnap: null,
-    remind: [], focus: [], clients: [], c1none: [], c2: [], archive: {}, prev: null, lastDay: today() };
+    remind: [], focus: [], clients: [], c1none: [], c2: [], archive: {}, prev: null, lastDay: today(), cur: today(), days: {} };
 }
 function seed() {
   const s = blank();
@@ -562,6 +577,7 @@ function noteOf(es) {
     return t + (h && /[A-Za-z0-9]$/.test(t) ? " " : "") + h; }).join("，");
 }
 function hoursTotal() { return sumOf(S.entries); }
+function hasHours() { return (S.entries || []).some(e => +e.min > 0); }
 
 // ---------- client quantities (rules 10, 11) ----------
 // Per product line: pairs ORDERED per business year (l.orders, by year code like "226"), plus
@@ -616,7 +632,7 @@ function itemText(x, withCat) {
   const body = (withCat && x.cat ? x.cat + "：" : "") + x.text.trim();
   // "-1128 S27某项目": the space stays when the text starts with a letter or digit (else the date runs into it)
   // one rule for everyone (owner, 2026-11-26): a space after the date only before a letter or digit ("-0928 CGA…"), never before Chinese
-  return (x.edited === today() ? "+" : "-") + x.start + (x.start && /^[A-Za-z0-9]/.test(body) ? " " : "") + body + x.plan;
+  return (editedOn(x) ? "+" : "-") + x.start + (x.start && /^[A-Za-z0-9]/.test(body) ? " " : "") + body + x.plan;
 }
 function itemBad(x) { return !x.text.trim() ? "事项没写内容" : planOk(x) ? "" : "计划日期要晚于今天"; }
 // C1 clients are counted by 简称: "ABC1/ABCB前" is 2, and the same 简称 on two blocks counts once
@@ -878,7 +894,7 @@ function specFields(sec, spec) {
 // one tracked item (持续关注, client, reminder)
 function itemCard(list, x, withCat) {
   const card = el("div", "icard"); card.dataset.k = "i:" + x.id;
-  const touch = () => { x.edited = today(); };
+  const touch = () => touchItem(x);
   const top = el("div", "irow");
   if (withCat) {
     const sel = el("select"); CATS.forEach(c => opt(sel, c, c || "其他")); sel.value = x.cat;
@@ -889,7 +905,7 @@ function itemCard(list, x, withCat) {
   // the sign this item gets in the journal: + changed today, - not, X finished
   const sign = el("span", "sign");
   refreshers.push(() => {
-    const s = x.plan === "X" ? "X" : x.edited === today() ? "+" : "-";
+    const s = x.plan === "X" ? "X" : editedOn(x) ? "+" : "-";
     sign.textContent = s; sign.dataset.s = s;
     sign.title = s === "X" ? "已结束，明天从日志删除" : s === "+" ? "今天改过，日志里是 +" : "今天没改，日志里是 -";
   });
@@ -1137,6 +1153,18 @@ function renderForm() {
 function syncWeekItems() {
   const w = "W" + isoWeek(DAY), next = new Date(monday(DAY)); next.setDate(next.getDate() + 7);
   S.remind.forEach(x => { if (/^W\d+$/.test(x.start) && x.start !== w) { x.start = w; x.plan = mmdd(next); } });
+  S.remind.forEach(sendReminder);
+  const wk = document.getElementById("week"); if (wk) wk.hidden = DAY.getDay() !== 5;
+}
+// 周一传未完日常清单表: the list is sent every Monday, no matter what (owner, 2026-12-01). The part after it is written by
+// the page from the downloads (TD().sends) of this week up to the journal's day: the first one, "1130已传" (later in the
+// week: that day), else "1130未传" (this Monday). + on the day of that download.
+const SEND_LABEL = "周一传未完日常清单表";
+function sendReminder(x) {
+  if (!/^W\d+$/.test(x.start) || !(x.text || "").startsWith(SEND_LABEL)) return;
+  const mon = iso(monday(DAY)), sends = (S.todo ? S.todo.sends : []).filter(s => s.day >= mon && s.day <= today()).map(s => s.day).sort();
+  x.sendDay = sends[0] || "";
+  x.text = SEND_LABEL + "，" + (x.sendDay ? mmdd(fromIso(x.sendDay)) + "已传" : mmdd(monday(DAY)) + "未传") + "，" + (/下周$/.test(x.text) ? "下周" : "");
 }
 function render() {
   newDay();
@@ -1316,8 +1344,17 @@ document.getElementById("copy").addEventListener("click", async () => {
   toast(ok ? (bad ? "已复制。注意：有 " + bad + " 行还没填好（红色）" : "已复制，可以粘贴了") : "复制失败，请用 以前的日志 里的文字");
 });
 
+// Friday (owner, 2026-12-01): the weekly review starts empty (old values as grey hints), this week's 超30天样单数 becomes
+// next week's 上周, dated the journal's day with the counts of that day. Only by this button, shown on Fridays.
 document.getElementById("week").addEventListener("click", () => {
-  S.weekDate = today(); render(); toast("每周回顾的日期和统计已更新到 " + T());
+  if (!confirm("清空每周回顾的方框，开始 " + T() + " 的每周回顾？（原来的值变成灰色提示）")) return;
+  const prev = (S.prev ||= { f: {}, hours: [] }).f ||= {};
+  fieldsOf(WEEKLY).forEach(k => { if (S.f[k]) prev[k] = S.f[k]; });
+  WEEKLY.forEach(sp => { if (S.raw) delete S.raw[sp[0]]; });
+  const lastWeek = S.f.w15n || "";
+  fieldsOf(WEEKLY).forEach(k => { S.f[k] = ""; });
+  S.f.w15p = lastWeek;
+  S.weekDate = today(); render(); toast("每周回顾已开始：" + T());
 });
 
 const histDlg = document.getElementById("histDlg"), histSel = document.getElementById("histSel"), histText = document.getElementById("histText");
@@ -1392,7 +1429,7 @@ function check() {
 }
 impDo.addEventListener("click", () => {
   if (!parsed || !confirm("用这份日志替换页面上现在的内容？")) return;
-  const keep = { archive: S.archive, todo: S.todo, evals: S.evals }; S = parsed.s; Object.assign(S, keep);   // own lines: the imported ones
+  const keep = { archive: S.archive, todo: S.todo, evals: S.evals, days: S.days || {} }; S = parsed.s; Object.assign(S, keep);   // own lines: the imported ones
   S.prev = { f: { ...S.f }, hours: S.hours.map(h => ({ ...h })) };
   impDlg.close(); render(); toast("已导入");
 });
@@ -1503,6 +1540,7 @@ function sheetOf(x) {
 const isF = x => !LIST01.includes(sheetOf(x));
 function TD() {
   if (!S.todo) S.todo = { items: [], sends: [], statsBase: {} };
+  delete S.todo.openLog;          // a daily count of open tasks, never read (removed 2026-12-01)
   // file name = your own part (editable) + "-" + today's date, e.g. 日常清单-B01组-15.Arthur-20261019.xlsx
   if (S.todo.fileBase == null) S.todo.fileBase = S.todo.team && S.todo.name ? `日常清单-${S.todo.team}-${S.todo.name}` : "日常清单-B01组-姓名";
   return S.todo;
@@ -1530,7 +1568,27 @@ function planDate(x) {
   if (d < from) d = new Date(from.getFullYear() + 1, +md.slice(0, 2) - 1, +md.slice(2));
   return d;
 }
-function syncOk(x) { const ok = status(x) === "OK"; if (ok && !x.xDate) x.xDate = today(); if (!ok) x.xDate = ""; }
+// 打X登记日期 = the date the X line starts with (typed by hand or by 完成), else the journal's day (owner, 2026-12-01)
+// 先前已传 (须知 6) as on the journal's day: the imported file said 1, or it was closed before that day (owner, 2026-12-01;
+// worked out, not stored, so going back to an earlier day gives that day's answer). x.sent = what the file said.
+const sentOn = x => !!x.sent || (status(x) === "OK" && !!x.xDate && x.xDate < today());
+function syncOk(x) {
+  if (status(x) !== "OK") { x.xDate = ""; return; }
+  const ls = noteLines(x), last = ls[ls.length - 1] || "";
+  const d = /[Xx]$/.test(last) && /^\d{4}/.test(last) ? lineDate(last.slice(0, 4), codeDate(x)) : null;
+  if (d) x.xDate = iso(d); else if (!x.xDate) x.xDate = today();
+}
+// a 4-digit note date (MMDD) as a day: the first such day on or after the task came in
+function lineDate(md, from) {
+  const ref = from || DAY, d = new Date(ref.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2));
+  if (isNaN(d) || d.getMonth() !== +md.slice(0, 2) - 1) return null;
+  return d < ref ? new Date(ref.getFullYear() + 1, +md.slice(0, 2) - 1, +md.slice(2)) : d;
+}
+// open on a day = came in by then and not closed by then (the 未结 count and the Excel's 未完成 rows)
+function openOn(x, d) {
+  const came = x.got ? fromIso(x.got) : codeDate(x), shut = closedOn(x);
+  return !!came && came <= d && (!shut || shut > d);
+}
 // MMDD -> the latest such date on or before ref (a code is never from the future)
 function pastDate(md, ref) {
   if (!/^\d{4}$/.test(md)) return null;
@@ -1543,7 +1601,7 @@ function codeDate(x) { return pastDate(x.code.slice(0, 4), fromIso(x.got || toda
 // what needs doing now (puts the card on top of its column), then format slips (shown, not urgent)
 function problems(x) { return [...duty(x), ...slips(x)]; }
 function slips(x) {
-  if (x.keptOk || (x.sent && status(x) === "OK")) return [];      // history: left as it was
+  if (x.keptOk || (sentOn(x) && status(x) === "OK")) return [];      // history: left as it was
   const p = [];
   if (!isF(x) && !source(x.code)) p.push("编码格式不对（如 1019G-02）");
   if (!isF(x) && !x.desc.trim()) p.push("没有描述");
@@ -1579,13 +1637,13 @@ function todoCount(k) {
   const it = TD().items.filter(x => sheetOf(x) === (boss ? "indirect" : "direct"));
   if (k === "tdIn") return it.filter(x => x.got === today()).length;
   if (k === "tdDone") return it.filter(x => x.xDate === today()).length;
-  if (k === "tdOpen") return it.filter(x => status(x) !== "OK").length;
-  // 传递: sent today = the time; else nothing to send (无传) when nothing came in or closed today (on Mondays: and nothing
-  // open, as open ones are sent every Monday); else 未传 (owner, 2026-11-26). Both lists are in the same file.
+  if (k === "tdOpen") return it.filter(x => openOn(x, DAY)).length;        // as on the journal's day (owner, 2026-12-01)
+  // 传递: sent today = the time; else nothing to send (无传) when nothing came in or closed today, except on Mondays: the
+  // list is sent every Monday no matter what (owner, 2026-12-01); else 未传. Both lists are in the same file.
   const s = TD().sends.filter(s => s.day === today());
   if (s.length) return s[s.length - 1].time.replace(":", "：") + "已传";
   const n = c => todoCount((boss ? "tdB" : "td") + c);
-  return !n("In") && !n("Done") && !(DAY.getDay() === 1 && n("Open")) ? "无传" : "未传";
+  return DAY.getDay() !== 1 && !n("In") && !n("Done") ? "无传" : "未传";
 }
 
 // ---------- pasting boss messages ----------
@@ -1625,7 +1683,6 @@ function matches(x) {
 }
 function renderTodo() {
   const td = TD(); todoEl.innerHTML = "";
-  logOpen();
   const head = el("div", "todohead");
   const fn = el("span", "fname"); fn.contentEditable = "plaintext-only"; fn.textContent = td.fileBase; fn.dataset.ph = "日常清单-组-姓名";
   fn.title = "文件名（可以改）；后面的日期每天自动更新";
@@ -1645,7 +1702,7 @@ function renderTodo() {
       // the same code from an earlier year is a different item: compare the dates too
       const d = pastDate(m.code.slice(0, 4), DAY);
       if (m.code && td.items.some(x => x.code.trim().toUpperCase() === m.code && +codeDate(x) === +d)) { dup.push(m.code); return; }
-      td.items.push({ code: m.code, desc: m.desc, notes: T() + "已查收", xDate: "", sent: 0, okSent: false, got: today() }); added++; td.tally = tasksTally() + 1;   // first action line: received (owner, 2026-11-26)
+      td.items.push({ code: m.code, desc: m.desc, notes: T() + "已查收", xDate: "", sent: 0, got: today() }); added++; td.tally = tasksTally() + 1;   // first action line: received (owner, 2026-11-26)
     });
     ta.value = ""; save(); renderTodo(); refresh();
     toast("加入 " + added + " 条" + (dup.length ? "；已在清单里：" + dup.join("，") : ""));
@@ -1680,8 +1737,8 @@ function renderCols() {
     const closed = x => status(x) === "OK";
     const urgent = items.filter(x => !closed(x) && duty(x).length);
     const going = items.filter(x => !closed(x) && !duty(x).length);
-    const done = items.filter(x => closed(x) && !x.sent);
-    const sent = items.filter(x => closed(x) && x.sent).reverse();   // newest first
+    const done = items.filter(x => closed(x) && !sentOn(x));
+    const sent = items.filter(x => closed(x) && sentOn(x)).reverse();   // newest first
     const col = el("div", "todocol");
     const h = el("h3", "", (LISTS[key] || key) + " ");
     h.append(el("span", "legend", `未结 ${urgent.length + going.length}`));
@@ -1718,13 +1775,6 @@ function showCounts() {
   const c = document.getElementById("todoCounts");
   if (c) c.textContent = `直接上级：未结 ${todoCount("tdOpen")} · 今天收到 ${todoCount("tdIn")} · 今天完成 ${todoCount("tdDone")}` +
     (DAILY[1].show() ? `　大老板：未结 ${todoCount("tdBOpen")} · 今天收到 ${todoCount("tdBIn")} · 今天完成 ${todoCount("tdBDone")}` : "") + ` · 传递：${todoCount("tdSent")}`;
-}
-// open items per list per day, for the 未完成 rows of 02新增统计
-function logOpen() {
-  const td = TD(), log = td.openLog || (td.openLog = {});
-  const n = k => td.items.filter(x => sheetOf(x) === k && status(x) !== "OK").length;
-  log[today()] = { direct: n("direct"), indirect: n("indirect") };
-  Object.keys(log).sort().slice(0, -400).forEach(d => delete log[d]);
 }
 // pictures of the F sheets come from the stored Excel: read once per page load
 let IMAGES = null, imagesLoading = false;
@@ -1831,7 +1881,7 @@ function card(x) {
   older.addEventListener("click", () => { expanded = !expanded; paint(); });
   const show = () => {
     const s = source(x.code), stat = status(x);
-    who.textContent = s ? s.name : x.sent ? "" : "?"; who.hidden = !who.textContent;   // old code shapes in the history: no chip
+    who.textContent = s ? s.name : sentOn(x) ? "" : "?"; who.hidden = !who.textContent;   // old code shapes in the history: no chip
     st.textContent = stat || "未结"; st.dataset.s = stat;
     const p = problems(x); prob.textContent = p.join("；");
     box.classList.toggle("bad", duty(x).length > 0); box.classList.toggle("ok", stat === "OK");
@@ -2010,10 +2060,10 @@ function fillInPlace(B, sheet, items, cols) {
     if (!row) { row = newRow(d, sd, ++last, sample); appended = last; }
     const r = row.getAttribute("r"), put = (k, kind, v) => { if (cols[k]) setCell(d, row, colName(cols[k]) + r, kind, v); };
     put("code", "str", x.code); put("desc", "str", x.desc); put("st", "str", status(x));
-    put("xd", "num", x.xDate ? serial(x.xDate) : ""); put("sent", "num", x.sent ? 1 : ""); put("notes", "str", x.notes.trim());
+    put("xd", "num", x.xDate ? serial(x.xDate) : ""); put("sent", "num", sentOn(x) ? 1 : ""); put("notes", "str", x.notes.trim());
     const h = Math.max(textLines(x.desc, w[cols.desc] || 58), textLines(x.notes, w[cols.notes] || 37));
     row.setAttribute("ht", (Math.max(h, 1) * 13.9).toFixed(2)); row.setAttribute("customHeight", "1");
-    if (x.sent) row.setAttribute("hidden", "1"); else row.removeAttribute("hidden");
+    if (sentOn(x)) row.setAttribute("hidden", "1"); else row.removeAttribute("hidden");
   });
   if (!changed) return;      // untouched sheets go out exactly as they came
   growRefs(B, sheet, d, appended);
@@ -2087,13 +2137,13 @@ function rebuildList(B, key, items, srcs, base) {
     } else {
       const st = old ? styleMap(old) : sampleSt;
       row.append(cell(d, "A" + r, st[1], "str", x.code), cell(d, "B" + r, st[2], "str", x.desc), cell(d, "C" + r, st[3], "str", status(x)),
-        cell(d, "D" + r, st[4], "num", x.xDate ? serial(x.xDate) : ""), cell(d, "E" + r, st[5], "num", x.sent ? 1 : ""), cell(d, "F" + r, st[6], "str", x.notes.trim()));
+        cell(d, "D" + r, st[4], "num", x.xDate ? serial(x.xDate) : ""), cell(d, "E" + r, st[5], "num", sentOn(x) ? 1 : ""), cell(d, "F" + r, st[6], "str", x.notes.trim()));
       if (old) [...old.getElementsByTagName("c")].filter(c => colNum(c.getAttribute("r")) > 6).forEach(c => {
         const e = d.importNode(c, true), col = colNum(c.getAttribute("r")); e.setAttribute("r", colName(col) + r); row.append(e); lastCol = Math.max(lastCol, col);
       });
       const h = Math.max(textLines(x.code, w[1] || 9), textLines(x.desc, w[2] || 58), textLines(x.notes, w[6] || 37));
       row.setAttribute("ht", (Math.max(h, 1) * 13.9).toFixed(2)); row.setAttribute("customHeight", "1");
-      if (x.sent) row.setAttribute("hidden", "1"); else row.removeAttribute("hidden");
+      if (sentOn(x)) row.setAttribute("hidden", "1"); else row.removeAttribute("hidden");
     }
     sd.append(row);
     if (src && src.notes[x.srcRow]) src.notes[x.srcRow].forEach(n => notes.push({ ...n, row: r, oldRow: x.srcRow }));
@@ -2261,20 +2311,14 @@ function statValues() {
 function closedOn(x) {
   if (status(x) !== "OK") return null;
   if (x.xDate) return fromIso(x.xDate);
-  const ls = noteLines(x).filter(l => /^\d{4}/.test(l)), ref = codeDate(x) || DAY;
-  if (!ls.length) return codeDate(x);
-  const md = ls[ls.length - 1].slice(0, 4);
-  let d = new Date(ref.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2)); if (d < ref) d = new Date(ref.getFullYear() + 1, +md.slice(0, 2) - 1, +md.slice(2));
-  return d;
+  const ls = noteLines(x).filter(l => /^\d{4}/.test(l));
+  return ls.length ? lineDate(ls[ls.length - 1].slice(0, 4), codeDate(x) || DAY) : codeDate(x);
 }
 // tasks of a list (direct / indirect) open at the end of each day of a month: {day: n}
 function openPerDay(list, m) {
-  const out = {}, its = TD().items.filter(x => sheetOf(x) === list).map(x => [codeDate(x), closedOn(x)]).filter(([c]) => c);
+  const out = {}, its = TD().items.filter(x => sheetOf(x) === list);
   const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-  for (let day = 1; day <= days; day++) {
-    const d = new Date(m.getFullYear(), m.getMonth(), day);
-    out[day] = its.filter(([c, x]) => c <= d && (!x || x > d)).length;
-  }
+  for (let day = 1; day <= days; day++) out[day] = its.filter(x => openOn(x, new Date(m.getFullYear(), m.getMonth(), day))).length;
   return out;
 }
 // a cell style like style s but with a solid yellow fill (added to styles.xml once per style)
@@ -2397,8 +2441,8 @@ async function storeTemplate(u8) {
 async function buildXlsx() {
   followClock();
   const td = TD();
-  // 须知 6: an item closed before today (打X登记日期) counts as already sent: 先前已传 = 1, row hidden (owner, 2026-11-24)
-  td.items.forEach(x => { if (status(x) === "OK" && x.xDate && x.xDate < today() && !x.sent) { x.sent = 1; x.edited = true; } });
+  // 须知 6: 先前已传 = 1 (row hidden) for an item closed before the day (sentOn); a row that gets it new is rewritten
+  td.items.forEach(x => { if (sentOn(x) && !x.sent) x.edited = true; });
   const bytes = await templateBytes();
   if (!bytes) throw new Error("找不到导入时存下的Excel，请再导入一次你最新的Excel");
   const B = book(await unzip(bytes.buffer));
@@ -2451,7 +2495,6 @@ async function checkNoTaskLost(blob) {
 async function downloadXlsx() {
   const td = TD();
   if (!td.fileBase.trim()) { toast("先在上面填写文件名"); return; }
-  logOpen();
   const blob = await buildXlsx();
   const lost = await checkNoTaskLost(blob);
   if (lost && !confirm(lost + "\n\n仍然下载？（按“取消”不下载）")) return;
@@ -2459,7 +2502,7 @@ async function downloadXlsx() {
   const a = el("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   td.sends.push({ day: today(), time: String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0") });
   td.sends = td.sends.slice(-200);
-  save(); renderTodo(); refresh();
+  syncWeekItems(); save(); renderTodo(); refresh();
   toast("已下载 " + name);
 }
 
@@ -2483,7 +2526,7 @@ async function importXlsx(file) {
     readRows(B, sh).filter(r => r.r > 1).forEach(({ r, cells: c }) => {
       const code = String(c[1] || "").trim(); if (!code && !c[2] && !c[6]) return;
       finish({ code, desc: String(c[2] || ""), notes: String(c[6] || "").replace(/\r/g, ""), xDate: serialToIso(c[4]),
-        sent: String(c[5] || "").trim() === "1" ? 1 : 0, okSent: false, got: "", sheet, srcRow: r, ord: items.length, imported: true, comment: notes[r] || "" }, c[3]);
+        sent: String(c[5] || "").trim() === "1" ? 1 : 0, got: "", sheet, srcRow: r, ord: items.length, imported: true, comment: notes[r] || "" }, c[3]);
     });
   });
   // F1, F2 … tracking sheets: columns found by their titles
@@ -2500,7 +2543,7 @@ async function importXlsx(file) {
       if (!c[cols.desc] && !c[cols.notes]) return;
       const entered = serialToIso(c[cols.entered]);
       finish({ code: "", desc: String(c[cols.desc] || ""), notes: String(c[cols.notes] || "").replace(/\r/g, ""), xDate: serialToIso(c[cols.xd]),
-        sent: String(c[cols.sent] || "").trim() === "1" ? 1 : 0, okSent: false, got: entered || today(), entered, sheet: sh.name,
+        sent: String(c[cols.sent] || "").trim() === "1" ? 1 : 0, got: entered || today(), entered, sheet: sh.name,
         cats: cols.cats.map(k => String(c[k] || "").trim()), srcRow: r, ord: items.length, imported: true, comment: notes[r] || "" }, c[cols.st]);
     });
   });

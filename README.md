@@ -18,19 +18,32 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   Old typed hours (imported journals) become entries once (`migrateHours`).
   「格式范本」 shows the group's example journal and rules.
 - **Automatic:** date codes (MMDD), hours total, ISO week no., `+`/`-`
-  (`+` = item changed today), plan dates checked (must be after today), items
+  (`+` = item changed on the journal's day; every day it was changed is kept,
+  so changing it on an earlier day doesn't take the `+` off a later one), plan dates checked (must be after today), items
   ended with `X` disappear the next day, 登记 counts per category, client counts.
 - **Date box (日期):** a day picked by hand stays picked in that tab, also after a
   reload, and the box is yellow while it isn't today; pick today to go back. A
   new tab starts on today. Number boxes grow to show their whole grey hint.
-- **A new day** (first time the page is opened after the last entry; days not
-  opened don't count): hours and ▲每日回顾 start empty, last values shown in
-  grey. **Friday:** ●●每周回顾 starts empty and is dated today; its counts
-  follow the items that day, then stay. **First entry of a new week:** `W..`
-  reminders get the new week no. and next Monday as plan date.
+- **Each day keeps its own part** (owner, 2026-12-01): hours (工时 entries) and
+  the ▲每日回顾 boxes are stored per day (last 60 days). Picking an earlier day
+  shows that day as it was; a day never opened starts empty, with the last
+  values typed before it shown in grey. Days from before 2026-12-01 only have
+  their text (「以前的日志」). The tracking lines (持续关注, clients, reminders,
+  to-dos) are one shared list with their own dates. A day is only kept (its
+  part and 「以前的日志」) when its 工时 total is above 0: a day only looked at
+  is not kept. Nothing happens by itself on a new day.
+- **Friday: 「周五更新统计」** (only shown on Fridays; owner, 2026-12-01: not there
+  on Friday = not updated): after a confirm, ●●每周回顾's boxes start empty (old
+  values as grey hints), this week's 超30天样单数 becomes 上周, dated the
+  journal's day; its counts follow the items that day, then stay.
+- **`W..` reminders** always show the date's ISO week no. and next Monday as plan
+  date. **周一传未完日常清单表**: the list is sent every Monday no matter what
+  (owner, 2026-12-01); the page writes the rest of that line from the downloads
+  of that week up to the journal's day: `1130已传` (the first one; later in the
+  week: that day), else `1130未传` (this Monday); `+` on the day of that download.
 - 「导入现有日志」 reads a pasted journal; tolerant of spaces and half/full-width
   punctuation, lists every line it can't place (no guessing).
-- 「以前的日志」: the text of each day, last 60 days.
+- 「以前的日志」: the text of each day with hours, last 60 days.
 - **Own lines:** every line of the journal text has a grey dot on its left
   (＋ under the mouse): it adds a line of your own right under it, exactly
   as typed, kept every day until deleted (click to edit, × to delete). It
@@ -53,8 +66,8 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   kept as typed. ●/●● titles both work. A space after an item's date only before a
   letter/digit.
 - **Plan date:** typed as 4 digits (MMDD); the date it means is spelled out next to it.
-- **传递:** time if sent today, else 无传 when nothing came in or closed today (Mondays:
-  and nothing open), else 未传. C1 count = distinct 简称 (ABC1/ABCB = 2).
+- **传递:** time if downloaded that day, else 无传 when nothing came in or closed that
+  day, except Mondays (sent every Monday no matter what), else 未传. C1 count = distinct 简称 (ABC1/ABCB = 2).
 - **Click a journal line** to scroll the form to what makes it (thin blue box).
 - **最近更新** (top right): the last 20 commits of this repo, read from the
   GitHub API on click (needs internet), with a link to the commits page.
@@ -69,9 +82,12 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   day's number); each line with a code starts a new item. The letter says who
   sent it: `SOURCES` at the top of the to-do script (group B01's letters,
   other groups may differ). Status follows 须知 5: `OK` when the last note line
-  ends in X (打X登记日期 = that day), `G` when a note line starts with today's
-  date. 先前已传 = 1 (row hidden by the filter) at the first download after the day it was closed (打X登记日期 before today; 须知 6). The journal's
-  `*组内日常清单表` line is filled from this list.
+  ends in X (打X登记日期 = the date that X line starts with, typed by hand or by
+  完成; no date: the journal's day; owner, 2026-12-01), `G` when a note line starts with today's
+  date. 先前已传 = 1 (row hidden by the filter) when the imported file said 1 or it was closed before the journal's day (打X登记日期 before that day; 须知 6); worked out at each download, not stored. The journal's
+  `*组内日常清单表` line is filled from this list, as on the journal's day:
+  当天接收 = came in that day, 当天完成 = 打X登记日期 that day, 未结 = came in by
+  then and not closed by then (the same rule as 未完成 in 02新增统计).
   The big boss is everyone's direct boss too: `G` (to the whole group) goes on
   01直接上级, no letter (to one person) on his own sheet, 01间接上级. A file
   without a 01间接上级 sheet has no boss list: no boss line, no column, no B rows
@@ -237,7 +253,7 @@ page fails the test. Only made-up data: never a colleague's real file here
 
 | File | Checks |
 |---|---|
-| `tests/test_journal.py` | journal text (hours, +/-, X, plan dates, spaces, C1 count), new day / Friday / new week, import round trip, own lines, backup |
+| `tests/test_journal.py` | journal text (hours, +/-, X, plan dates, spaces, C1 count), each day's own part, new day / Friday / new week, import round trip, own lines, backup |
 | `tests/test_todo.py` | 日常清单: codes in messages, OK/G, the 组内/老板 count lines, 传递, Excel download from the built-in file |
 | `tests/test_export.py` | 日常清单 Excel with an imported file (`tests/todo_file.py`, made up): sheets by code, 旧编码 sheet, order, look + comments kept, 02 layout/colours/counts/未完成, read back, missing-task warning |
 | `tests/test_sizes.py` | 尺码: a table of known sizes per chart (change it when a chart changes on purpose), mm = EU ÷ 0.15, half-size rule |

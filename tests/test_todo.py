@@ -95,3 +95,51 @@ def test_excel_tasks_and_new_counts():
     assert (a2[23], a1[24], b1[25]) == (2, 1, 1), (a2[20:27], a1[20:27], b1[20:27])
     assert a1[22] == 0 and a1[27] is None and a1[28] in (None, ""), a1[20:30]   # past weekday 0, Sat empty
     j.done()
+
+
+def test_x_date_is_the_date_of_the_x_line():
+    # owner, 2026-12-01: 打X登记日期 = the date the X line starts with, also typed by hand; no date: the journal's day
+    j = Journal("2026-12-01")
+    tasks(j, ("1125A-01", "1125已查收\n1127已完成X", "2026-11-25"), ("1126A-01", "1126已查收\n已完成X", "2026-11-26"))
+    assert j.js("TD().items.map(x => x.xDate)") == ["2026-11-27", "2026-12-01"]
+    j.done()
+
+
+def test_open_count_as_on_the_journals_day():
+    # 未结 on a picked day: tasks that had come in by then and weren't closed by then
+    j = Journal("2026-12-01")
+    tasks(j, ("1125A-01", "1125已查收1205", "2026-11-25"),              # open
+             ("1130A-01", "1130已查收1205", "2026-11-30"),              # came in after the 27th
+             ("1120A-01", "1120已查收\n1128已完成X", "2026-11-20"))      # closed on the 28th
+    assert j.js("todoCount('tdOpen')") == 2
+    j.pg.fill("#day", "2026-11-27")
+    assert j.js("[todoCount('tdOpen'), todoCount('tdIn'), todoCount('tdDone')]") == [2, 0, 0]
+    j.pg.fill("#day", "2026-11-28")
+    assert j.js("[todoCount('tdOpen'), todoCount('tdDone')]") == [1, 1]
+    j.done()
+
+
+def test_send_reminder_follows_the_downloads():
+    # owner, 2026-12-01: the list is sent every Monday no matter what; the reminder's 已传 part is written by the page
+    j = Journal("2026-11-30")                                           # Monday
+    j.set(f"S.remind = [{{ start: 'W49', cat: '', text: '周一传未完日常清单表，1123已传，1126已传，', plan: '1207', edited: '', closed: '' }}]")
+    tasks(j, ("1118Z-01", "1118已查收\n1120已完成X", "2026-11-18"))   # nothing open, nothing new
+    assert "-W49周一传未完日常清单表，1130未传，1207" in j.text()
+    assert j.js("todoCount('tdSent')") == "未传"                         # Monday: always 未传 until sent
+    j.js("TD().sends.push({ day: today(), time: '09:30' }); syncWeekItems()")
+    assert "+W49周一传未完日常清单表，1130已传，1207" in j.text()
+    j.pg.fill("#day", "2026-12-01")
+    assert "-W49周一传未完日常清单表，1130已传，1207" in j.text()
+    j.pg.fill("#day", "2026-11-27")                                     # last week: no download recorded
+    assert "-W48周一传未完日常清单表，1123未传，1130" in j.text()
+    j.done()
+
+
+def test_sent_follows_the_journals_day():
+    # 先前已传: closed before the journal's day (worked out, so going back gives that day's answer)
+    j = Journal("2026-12-01")
+    tasks(j, ("1125A-01", "1125已查收\n1127已完成X", "2026-11-25"))
+    assert j.js("sentOn(TD().items[0])") is True
+    j.pg.fill("#day", "2026-11-27")
+    assert j.js("sentOn(TD().items[0])") is False
+    j.done()

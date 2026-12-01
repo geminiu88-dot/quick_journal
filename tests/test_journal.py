@@ -79,11 +79,15 @@ def test_new_day_starts_empty_with_grey_hints():
 
 
 def test_friday_starts_the_weekly_review():
+    # owner, 2026-12-01: only by the 周五更新统计 button, shown on Fridays; opening a Friday changes nothing
     j = Journal("2026-11-26")
+    assert j.pg.is_hidden("#week")
     j.set("S.f.w1n = '2'; S.f.w15n = '3'")
     j.open("2026-11-27")
-    s = j.js("({ w1n: S.f.w1n, w15p: S.f.w15p, weekDate: S.weekDate })")
-    assert s == {"w1n": "", "w15p": "3", "weekDate": "2026-11-27"}, s     # this week's 超30天 becomes 上周
+    assert j.js("[S.f.w1n, S.weekDate]") == ["2", "2026-11-20"]
+    j.pg.click("#week")                                                # the confirm() is answered OK
+    s = j.js("({ w1n: S.f.w1n, w15p: S.f.w15p, weekDate: S.weekDate, hint: S.prev.f.w1n })")
+    assert s == {"w1n": "", "w15p": "3", "weekDate": "2026-11-27", "hint": "2"}, s   # this week's 超30天 becomes 上周
     assert "●●每周回顾：以下统计值每周5更新：1127更新" in j.text()
     j.done()
 
@@ -94,7 +98,7 @@ def test_new_week_moves_w_reminders():
     j.open("2026-11-30")
     t = j.text()
     assert "▲提醒：本周第49周" in t
-    assert "-W49周一传未完日常清单表1207" in t, [l for l in t if "W4" in l]
+    assert "-W49周一传未完日常清单表，1130未传，1207" in t, [l for l in t if "W4" in l]
     j.done()
 
 
@@ -191,4 +195,49 @@ def test_number_box_shows_its_whole_hint():
         const ok = s.offsetWidth <= room + 1; s.remove(); return [b.placeholder, ok]; })""")
     cut = [p for p, fits in w if not fits]
     assert not cut, cut
+    j.done()
+
+
+def test_each_day_keeps_its_own_daily_part():
+    # owner, 2026-12-01: going back to a day shows that day as it was; a day never opened starts empty
+    j = Journal("2026-12-01")
+    j.set("S.f.d2 = '一号的'; S.entries = [{cat: 0, text: '回邮件', min: 60, sign: ''}]")
+    j.pg.fill("#day", "2026-11-27")
+    assert j.js("[S.f.d2, S.entries.length]") == ["", 0]                 # never opened: empty
+    j.set("S.f.d2 = '廿七的'; S.entries = [{cat: 0, text: '回邮件', min: 30, sign: ''}]")    # kept: it has hours
+    assert "*接单/出货系统更新：1127廿七的" in j.text()
+    j.pg.fill("#day", "2026-11-28")
+    assert j.js("[S.f.d2, S.prev.f.d2]") == ["", "廿七的"]              # empty, 27th's value as the grey hint
+    j.pg.fill("#day", "2026-11-27")
+    assert j.js("S.f.d2") == "廿七的"
+    j.pg.fill("#day", "2026-12-01")
+    assert j.js("[S.f.d2, S.entries.length]") == ["一号的", 1]
+    j.pg.reload()                                                        # stored, not only in the open page
+    assert j.js("[today(), S.f.d2]") == ["2026-12-01", "一号的"]
+    j.done()
+
+
+def test_plus_stays_when_changed_on_an_earlier_day():
+    j = Journal("2026-12-01")
+    j.set(f"const it = {ITEM}; S.focus = [it('1120', '品质', '鞋底开胶', '1205')]; touchItem(S.focus[0])")
+    j.pg.fill("#day", "2026-11-27")
+    j.set("touchItem(S.focus[0])")
+    assert "+1120品质：鞋底开胶1205" in j.text()
+    j.pg.fill("#day", "2026-11-30")
+    assert "-1120品质：鞋底开胶1205" in j.text()
+    j.pg.fill("#day", "2026-12-01")
+    assert "+1120品质：鞋底开胶1205" in j.text()                       # the later change still counts
+    j.done()
+
+
+def test_history_only_for_days_with_hours():
+    # owner, 2026-12-01: a day is kept (「以前的日志」, its own part) only when it has hours
+    j = Journal("2026-12-01")
+    j.set("S.entries = []")
+    assert "2026-12-01" not in j.js("Object.keys(S.archive)")
+    j.set("S.entries = [{cat: 0, text: '回邮件', min: 30, sign: ''}]")
+    assert "2026-12-01" in j.js("Object.keys(S.archive)")
+    j.pg.fill("#day", "2026-11-27")                                    # only looked at: nothing kept
+    j.pg.fill("#day", "2026-12-01")
+    assert j.js("['2026-11-27' in S.days, '2026-11-27' in S.archive]") == [False, False]
     j.done()
