@@ -402,8 +402,8 @@ function statValues() {
 function closedOn(x) {
   if (status(x) !== "OK") return null;
   if (x.xDate) return fromIso(x.xDate);
-  const ls = noteLines(x).filter(l => /^\d{4}/.test(l));
-  return ls.length ? lineDate(ls[ls.length - 1].slice(0, 4), codeDate(x) || DAY) : codeDate(x);
+  const n = readNotes(x);
+  return n.lastDated ? dayOnOrAfter(n.lastDated, codeDate(x) || DAY) : codeDate(x);
 }
 // tasks of a list (direct / indirect) open at the end of each day of a month: {day: n}
 function openPerDay(list, m) {
@@ -606,7 +606,7 @@ async function importXlsx(file) {
   const isOk = v => String(v || "").normalize("NFKC").trim().toUpperCase() === "OK";
   const finish = (x, st) => {
     if (isOk(st) && status(x) !== "OK") x.keptOk = true;
-    if (!x.got) { const d = pastDate(x.code.slice(0, 4), x.xDate ? fromIso(x.xDate) : DAY); x.got = d ? iso(d) : today(); }
+    if (!x.got) { const d = dayOnOrBefore(x.code.slice(0, 4), x.xDate ? fromIso(x.xDate) : DAY); x.got = d ? iso(d) : today(); }
     // an open task with an empty 进展备注 gets the first action line every task starts with (owner, 2026-11-26)
     if (!x.notes.trim() && status(x) !== "OK") { x.notes = mmdd(fromIso(x.got)) + "已查收"; x.edited = true; }
     items.push(x);

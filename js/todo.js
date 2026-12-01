@@ -59,25 +59,37 @@ function TD() { return S.todo; }          // made by upgrade() (journal.js)
 const fileDate = () => DAY.getFullYear() + T();
 const fileName = () => TD().fileBase.trim() + "-" + fileDate() + ".xlsx";
 function source(code) { const m = (code || "").trim().toUpperCase().match(CODE_RE); return m ? SOURCES[m[2]] : null; }
+// ---------- a task's record lines (进展备注) ----------
+// The record lines ARE the task's state (须知 5/6, the group's Excel rule): each line starts with its date (MMDD), the
+// last line ends with the plan date (MMDD; 9999 = no deadline) or with X once the task is closed. Everything that
+// needs the state of a task (status, red checks, the card's bar, the Excel, the counts) reads it here (2026-12-02).
 function noteLines(x) { return x.notes.split("\n").map(l => l.trim()).filter(Boolean); }
+// the plan date at the end of a record line: 4 digits after something else, not on a closed line
+function linePlan(l) { const m = !/[Xx]$/.test(l) && l.length > 4 && l.match(/(\d{4})$/); return m ? m[1] : ""; }
+function readNotes(x) {
+  const lines = noteLines(x), last = lines[lines.length - 1] || "", dated = lines.filter(l => /^\d{4}/.test(l));
+  return {
+    lines, last,
+    closed: /[Xx]$/.test(last),                                   // the last line ends with X
+    lastStart: /^\d{4}/.test(last) ? last.slice(0, 4) : "",       // the date the last line starts with
+    lastDated: dated.length ? dated[dated.length - 1].slice(0, 4) : "",   // the date of the last line that has one
+    plan: linePlan(last),                                         // the plan date at the end of the last line
+    onlyDate: /^\d{4}$/.test(last),                               // the last line is just a date: nothing written yet
+  };
+}
 // 须知 5: OK = last note line ends with X; G = a note line starts with today's date; otherwise empty
 function status(x) {
-  const ls = noteLines(x);
-  if (ls.length && /[Xx]$/.test(ls[ls.length - 1])) return "OK";
+  const n = readNotes(x);
+  if (n.closed) return "OK";
   if (x.keptOk) return "OK";      // closed in the imported file before the X rule: its 状态 column said OK
-  return ls.some(l => l.startsWith(T())) ? "G" : "";
+  return n.lines.some(l => l.startsWith(T())) ? "G" : "";
 }
-function planOf(x) { const ls = noteLines(x); const m = ls.length && ls[ls.length - 1].match(/(\d{4})$/); return m ? m[1] : ""; }
 // the plan date is the first such date on or after the day of the line it ends
 function planDate(x) {
-  const ls = noteLines(x), last = ls[ls.length - 1] || "", md = planOf(x);
-  if (!md || last.length <= 4) return null;
-  if (md === FOREVER) return new Date(9999, 0, 1);
-  const from = pastDate(last.slice(0, 4), DAY) || DAY;
-  let d = new Date(from.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2));
-  if (d.getMonth() !== +md.slice(0, 2) - 1) return null;
-  if (d < from) d = new Date(from.getFullYear() + 1, +md.slice(0, 2) - 1, +md.slice(2));
-  return d;
+  const n = readNotes(x);
+  if (!n.plan) return null;
+  if (n.plan === FOREVER) return new Date(9999, 0, 1);
+  return dayOnOrAfter(n.plan, dayOnOrBefore(n.lastStart, DAY) || DAY);
 }
 // 打X登记日期 = the date the X line starts with (typed by hand or by 完成), else the journal's day (owner, 2026-12-01)
 // 先前已传 (须知 6) as on the journal's day: the imported file said 1, or it was closed before that day (owner, 2026-12-01;
@@ -85,30 +97,16 @@ function planDate(x) {
 const sentOn = x => !!x.sent || (status(x) === "OK" && !!x.xDate && x.xDate < today());
 function syncOk(x) {
   if (status(x) !== "OK") { x.xDate = ""; return; }
-  const ls = noteLines(x), last = ls[ls.length - 1] || "";
-  const d = /[Xx]$/.test(last) && /^\d{4}/.test(last) ? lineDate(last.slice(0, 4), codeDate(x)) : null;
+  const n = readNotes(x), d = n.closed && n.lastStart ? dayOnOrAfter(n.lastStart, codeDate(x)) : null;
   if (d) x.xDate = iso(d); else if (!x.xDate) x.xDate = today();
-}
-// a 4-digit note date (MMDD) as a day: the first such day on or after the task came in
-function lineDate(md, from) {
-  const ref = from || DAY, d = new Date(ref.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2));
-  if (isNaN(d) || d.getMonth() !== +md.slice(0, 2) - 1) return null;
-  return d < ref ? new Date(ref.getFullYear() + 1, +md.slice(0, 2) - 1, +md.slice(2)) : d;
 }
 // open on a day = came in by then and not closed by then (the 未结 count and the Excel's 未完成 rows)
 function openOn(x, d) {
   const came = x.got ? fromIso(x.got) : codeDate(x), shut = closedOn(x);
   return !!came && came <= d && (!shut || shut > d);
 }
-// MMDD -> the latest such date on or before ref (a code is never from the future)
-function pastDate(md, ref) {
-  if (!/^\d{4}$/.test(md)) return null;
-  let d = new Date(ref.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2));
-  if (d.getMonth() !== +md.slice(0, 2) - 1) return null;
-  if (d > ref) d = new Date(ref.getFullYear() - 1, +md.slice(0, 2) - 1, +md.slice(2));
-  return d;
-}
-function codeDate(x) { return pastDate(x.code.slice(0, 4), fromIso(x.got || today())); }
+// the day of a task's code: a code is never from the future
+function codeDate(x) { return dayOnOrBefore(x.code.slice(0, 4), fromIso(x.got || today())); }
 // what needs doing now (puts the card on top of its column), then format slips (shown, not urgent)
 function problems(x) { return [...duty(x), ...slips(x)]; }
 function slips(x) {
@@ -117,13 +115,13 @@ function slips(x) {
   if (!isF(x) && !source(x.code)) p.push("编码格式不对（如 1019G-02）");
   if (!isF(x) && !x.desc.trim()) p.push("没有描述");
   // a "见批注" line points at an Excel comment (shown on the card): not a slip
-  if (noteLines(x).some(l => !/^\d{4}/.test(l) && !l.includes("见批注"))) p.push("备注每行要以日期开头");
+  if (readNotes(x).lines.some(l => !/^\d{4}/.test(l) && !l.includes("见批注"))) p.push("备注每行要以日期开头");
   return p;
 }
 // F sheets say in their name which weekdays they are reviewed: F1立体模具缝周1周4 = Monday and Thursday
 function fDays(name) { return [...name.matchAll(/周([1-7])/g)].map(m => +m[1] % 7); }
 function lastDue(days) { const d = new Date(DAY); while (!days.includes(d.getDay())) d.setDate(d.getDate() - 1); return d; }
-function lastNoteDate(x) { const ls = noteLines(x).filter(l => /^\d{4}/.test(l)); return ls.length ? pastDate(ls[ls.length - 1].slice(0, 4), DAY) : null; }
+function lastNoteDate(x) { const n = readNotes(x); return n.lastDated ? dayOnOrBefore(n.lastDated, DAY) : null; }
 function duty(x) {
   const p = [];
   if (status(x) !== "OK") {
@@ -133,11 +131,11 @@ function duty(x) {
       if (!last || last < due) p.push(mmdd(due) + " 该回顾更新" + (last ? "（上次 " + mmdd(last) + "）" : ""));
       return p;
     }
-    const d = planDate(x);
+    const d = planDate(x), n = readNotes(x);
     if (!d) p.push("最后一行末尾要写计划日期");
-    else if (d <= DAY) p.push(d < DAY ? "计划日期 " + planOf(x) + " 已过" : "计划今天到期");
-    if (noteLines(x).length && /^\d{4}$/.test(noteLines(x).slice(-1)[0])) p.push("今天还没写做了什么");
-    else if (!noteLines(x).length) p.push("还没有记录");
+    else if (d <= DAY) p.push(d < DAY ? "计划日期 " + n.plan + " 已过" : "计划今天到期");
+    if (n.onlyDate) p.push("今天还没写做了什么");
+    else if (!n.lines.length) p.push("还没有记录");
   }
   return p;
 }
@@ -211,7 +209,7 @@ function renderTodo() {
     const msgs = parseMessages(ta.value); let added = 0, dup = [];
     msgs.forEach(m => {
       // the same code from an earlier year is a different item: compare the dates too
-      const d = pastDate(m.code.slice(0, 4), DAY);
+      const d = dayOnOrBefore(m.code.slice(0, 4), DAY);
       if (m.code && td.items.some(x => x.code.trim().toUpperCase() === m.code && +codeDate(x) === +d)) { dup.push(m.code); return; }
       td.items.push({ code: m.code, desc: m.desc, notes: T() + "已查收", xDate: "", sent: 0, got: today() }); added++; td.tally = tasksTally() + 1;   // first action line: received (owner, 2026-11-26)
     });
@@ -319,7 +317,7 @@ async function loadImages() {
 function sayPlan(value, said, forever) {
   const v = value.trim();
   if (forever && v === FOREVER) { said.textContent = "长期，没有期限"; said.classList.remove("bad"); return v; }
-  const d = mmddToDate(v, DAY), ok = d && d.getDate() === +v.slice(2);
+  const d = nearestDay(v, DAY), ok = d && d.getDate() === +v.slice(2);
   const days = ok ? Math.round((d - DAY) / 864e5) : 0;
   said.textContent = !v ? "" : !/^\d{4}$/.test(v) ? "要4位数字，如 1130" : !ok ? "没有这一天" :
     (d.getMonth() + 1) + "月" + d.getDate() + "日 周" + "日一二三四五六"[d.getDay()] + (days > 0 ? "，还有" + days + "天" : "，要晚于今天");
@@ -329,8 +327,6 @@ function sayPlan(value, said, forever) {
 // the last record line: its date at the start, the plan date at the end ("1126已查收，等回复1130"), X when closed
 // 9999 as a to-do plan date = kept open with no deadline (owner, 2026-11-26)
 const FOREVER = "9999";
-function lastLine(x) { const ls = noteLines(x); return ls[ls.length - 1] || ""; }
-function linePlan(l) { const m = l.length >= 8 && l.match(/^\d{4}.*?(\d{4})$/); return m ? m[1] : ""; }
 function card(x) {
   const td = TD(), box = el("div", "card"), f = isF(x);
   const top = el("div", "cardtop");
@@ -366,10 +362,10 @@ function card(x) {
   plan.title = "计划日期：写在最后一行末尾，4位数字，如 1130（要晚于今天）；9999 = 长期，没有期限";
   const said = el("span", "pdate");
   const bar = () => {
-    const l = lastLine(x), shut = /[Xx]$/.test(l);
-    from.textContent = /^\d{4}/.test(l) ? l.slice(0, 4) : "—";
+    const n = readNotes(x), shut = n.closed;
+    from.textContent = n.lastStart || "—";
     plan.hidden = said.hidden = shut; closedX.hidden = !shut;
-    if (document.activeElement !== plan) plan.value = linePlan(l);
+    if (document.activeElement !== plan) plan.value = n.plan;
     sayPlan(plan.value, said, true);
   };
   plan.addEventListener("input", () => {
@@ -404,13 +400,12 @@ function card(x) {
   notes.addEventListener("input", () => { x.notes = [...hidden, notes.value].join("\n"); x.keptOk = false; fit(); bar(); changedItem(); });
   const appendLine = s => { x.notes = x.notes.replace(/\s+$/, "") + (x.notes.trim() ? "\n" : "") + s; x.keptOk = false; paint(); changedItem(); };
   upd.addEventListener("click", () => {
-    const ls = noteLines(x);
-    if (!(ls.length && ls[ls.length - 1] === T())) appendLine(T());
+    if (readNotes(x).last !== T()) appendLine(T());
     notes.focus(); notes.setSelectionRange(notes.value.length, notes.value.length);
   });
   done.addEventListener("click", () => {
-    const ls = noteLines(x), last = ls[ls.length - 1] || "";
-    if (/[Xx]$/.test(last)) return;
+    const n = readNotes(x), last = n.last;
+    if (n.closed) return;
     if (last.startsWith(T()) && last.length > 4) { x.notes = x.notes.replace(/\s+$/, "").replace(/\d{4}$/, "") + "。X"; paint(); changedItem(); }
     else { if (last === T()) x.notes = x.notes.replace(/\s+$/, "").slice(0, -4).replace(/\s+$/, ""); appendLine(T() + "已处理。X"); }
     const i = notes.value.lastIndexOf("已处理"); if (i >= 0) { notes.focus(); notes.setSelectionRange(i, i + 3); }

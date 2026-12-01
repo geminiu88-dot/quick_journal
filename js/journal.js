@@ -257,7 +257,7 @@ function ui(text, fn, title) { const s = el("span", "ui", text); if (title) s.ti
 
 function planOk(x) {
   if (x.plan === "X") return true;
-  const p = mmddToDate(x.plan, DAY); return !!p && p > DAY;
+  const p = nearestDay(x.plan, DAY); return !!p && p > DAY;
 }
 
 // Hours are written the group leader's way: 4h15 = 4 hours 15 minutes, 4h = 4 hours, "+"/"-" at the end.
@@ -971,7 +971,7 @@ function parseJournal(raw, mark = {}) {
     if (/^▲\s*持续关注/.test(t)) { sec = "focus"; read++; seen("focus:head"); continue; }
     if (/^●{1,2}\s*每周回顾/.test(t)) {
       sec = "weekly"; read++; seen("weekly:head");
-      const m = t.match(/(\d{4})\s*更新/); const d = m && mmddToDate(m[1], DAY); if (d) s.weekDate = iso(d);
+      const m = t.match(/(\d{4})\s*更新/); const d = m && nearestDay(m[1], DAY); if (d) s.weekDate = iso(d);
       continue;
     }
     if (/^●\s*C1\s*有单老客/.test(t)) { sec = "clients"; read++; seen("c1:head"); continue; }

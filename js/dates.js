@@ -15,8 +15,11 @@ function isoWeek(d) {
 }
 function monday(d) { const t = new Date(d); t.setDate(t.getDate() - (t.getDay() + 6) % 7); return t; }
 function lastFriday(d) { const t = new Date(d); t.setDate(t.getDate() - (t.getDay() + 2) % 7); return t; }
-// a 4-digit MMDD near the journal day -> Date (picks the year so it is within half a year)
-function mmddToDate(s, ref) {
+// A 4-digit MMDD has no year. Three ways to pick it, each named for its rule:
+//   nearestDay    the year that puts it within half a year of ref (plan dates in the journal, 每周回顾 dates)
+//   dayOnOrBefore the latest such day on or before ref (a code or a record line is never from the future)
+//   dayOnOrAfter  the first such day on or after ref (a to-do plan date after its line's date; a closing date)
+function nearestDay(s, ref) {
   if (!/^\d{4}$/.test(s)) return null;
   const m = +s.slice(0, 2), d = +s.slice(2);
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
@@ -24,6 +27,19 @@ function mmddToDate(s, ref) {
   if (t - ref > 182 * 864e5) t = new Date(ref.getFullYear() - 1, m - 1, d);
   if (ref - t > 182 * 864e5) t = new Date(ref.getFullYear() + 1, m - 1, d);
   return t;
+}
+
+function dayOnOrBefore(md, ref) {
+  if (!/^\d{4}$/.test(md)) return null;
+  let d = new Date(ref.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2));
+  if (d.getMonth() !== +md.slice(0, 2) - 1) return null;
+  if (d > ref) d = new Date(ref.getFullYear() - 1, +md.slice(0, 2) - 1, +md.slice(2));
+  return d;
+}
+function dayOnOrAfter(md, ref = DAY) {
+  const d = new Date(ref.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2));
+  if (isNaN(d) || d.getMonth() !== +md.slice(0, 2) - 1) return null;
+  return d < ref ? new Date(ref.getFullYear() + 1, +md.slice(0, 2) - 1, +md.slice(2)) : d;
 }
 
 const y2 = y => "2" + String(y % 100).padStart(2, "0");                              // 2024 -> "224"
