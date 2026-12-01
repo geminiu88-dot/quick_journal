@@ -122,11 +122,12 @@ def test_open_count_as_on_the_journals_day():
 def test_send_reminder_follows_the_downloads():
     # owner, 2026-12-01: the list is sent every Monday no matter what; the reminder's 已传 part is written by the page
     j = Journal("2026-11-30")                                           # Monday
-    j.set(f"S.remind = [{{ start: 'W49', cat: '', text: '周一传未完日常清单表，1123已传，1126已传，', plan: '1207', edited: '', closed: '' }}]")
+    j.set(f"S.remind = [{{ start: 'W49', cat: '', text: '周一传未完日常清单表，1123已传，1126已传，', plan: '1207', closed: '' }}];"
+          " S.archive['2026-11-29'] = '-W49周一传未完日常清单表，1130未传，1207'")                 # the last journal
     tasks(j, ("1118Z-01", "1118已查收\n1120已完成X", "2026-11-18"))   # nothing open, nothing new
     assert "-W49周一传未完日常清单表，1130未传，1207" in j.text()
     assert j.js("todoCount('tdSent')") == "未传"                         # Monday: always 未传 until sent
-    j.js("TD().sends.push({ day: today(), time: '09:30' }); syncWeekItems()")
+    j.js("TD().sends.push({ day: today(), time: '09:30' }); syncWeekItems(); save()")
     assert "+W49周一传未完日常清单表，1130已传，1207" in j.text()
     j.pg.fill("#day", "2026-12-01")
     assert "-W49周一传未完日常清单表，1130已传，1207" in j.text()

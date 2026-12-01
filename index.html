@@ -441,14 +441,23 @@ function newDay() {
 }
 
 // ---------- starting content (the template's example) ----------
-// + = the line was changed on the journal's day. Every day it was changed is kept (x.edits), so changing it on an
-// earlier day doesn't take the + off a later day (owner, 2026-12-01); x.edited = the last of them.
-const editedOn = x => x.edited === today() || (x.edits || []).includes(today()) || (!!x.sendDay && x.sendDay === today());
-function touchItem(x) {
-  x.edits = [...new Set([...(x.edits || []), ...(x.edited ? [x.edited] : []), today()])].sort().slice(-30);
-  x.edited = x.edits[x.edits.length - 1];
+// + = the item's line is not in the last journal saved before the journal's day (S.archive), word for word, the
+// sign left out; - = it is. Changing a line back gives - again (owner, 2026-12-01). No earlier journal = -.
+let lastJournal = { src: null, lines: null };
+function lastJournalLines() {
+  const d = Object.keys(S.archive || {}).filter(k => k < today()).sort().pop();
+  const src = d ? S.archive[d] : null;
+  if (src !== lastJournal.src) lastJournal = { src, lines: src == null ? null : new Set(src.split(/\r?\n/).map(l => l.replace(/^[+\-－–—]/, ""))) };
+  return lastJournal.lines;
 }
-function it(start, cat, text, plan, plus) { return { start, cat, text, plan, edited: plus ? today() : "", closed: "" }; }
+function itemBody(x, withCat) {
+  const body = (withCat && x.cat ? x.cat + "：" : "") + x.text.trim();
+  // "-1128 S27某项目": the space stays when the text starts with a letter or digit (else the date runs into it)
+  // one rule for everyone (owner, 2026-11-26): a space after the date only before a letter or digit ("-0928 CGA…"), never before Chinese
+  return x.start + (x.start && /^[A-Za-z0-9]/.test(body) ? " " : "") + body + x.plan;
+}
+function changedToday(x, withCat) { const prev = lastJournalLines(); return !!prev && !prev.has(itemBody(x, withCat)); }
+function it(start, cat, text, plan) { return { start, cat, text, plan, closed: "" }; }
 function blank() {
   return { hours: HOUR_LABELS.map(label => ({ label, h: "", note: "" })), f: {}, weekDate: iso(lastFriday(DAY)), weekSnap: null,
     remind: [], focus: [], clients: [], c1none: [], c2: [], archive: {}, prev: null, lastDay: today(), cur: today(), days: {} };
@@ -480,31 +489,31 @@ function seed() {
   };
   s.remind = [it("W" + isoWeek(DAY), "", "周一传未完日常清单表，1020已传（或：1020无未完记录），下周", "1027", false)];
   s.focus = [
-    it("1021", "客诉", "某客投诉某事，已知会QC/QA，阿文已确认收到，1022如何如何", "1029", false),
+    it("1021", "客诉", "某客投诉某事，已知会QC/QA，阿文已确认收到，1022如何如何", "1029"),
     it(T(), "客诉", "AAA如何如何，已知会QC/QA，阿文已确认收到", "1027", true),
     it(T(), "欠包装", "AAA某厂1款，如何如何", "1030", true),
-    it("1020", "测试未过", "AAA某厂1款，如何如何", "1030", false),
-    it("1017", "进度核对", "ABC进度表发哪些QC，进度目前没有问题", "1024", false),
-    it("1017", "进度核对", "DDD进度表发哪些QC，进度目前没有问题", "1024", false),
-    it("1020", "船期预警", "ABC某某厂1W双客期1115交，1022做了啥，打算如何", "1029", false),
-    it("1017", "品质", "BBB某厂某材质，1021如何，1022如何", "1030", false),
-    it("1020", "品质", "某厂某材质如何，1023如何", "1028", true),
-    it("0913", "会议", "ABC某日来访，1020打算如何", "1029", false),
-    it("1013", "会议", "DDD10月23日15:00会议，1023如何如何", "X", true),
-    it("1014", "", "某事如何，1022如何", "1029", false),
+    it("1020", "测试未过", "AAA某厂1款，如何如何", "1030"),
+    it("1017", "进度核对", "ABC进度表发哪些QC，进度目前没有问题", "1024"),
+    it("1017", "进度核对", "DDD进度表发哪些QC，进度目前没有问题", "1024"),
+    it("1020", "船期预警", "ABC某某厂1W双客期1115交，1022做了啥，打算如何", "1029"),
+    it("1017", "品质", "BBB某厂某材质，1021如何，1022如何", "1030"),
+    it("1020", "品质", "某厂某材质如何，1023如何", "1028"),
+    it("0913", "会议", "ABC某日来访，1020打算如何", "1029"),
+    it("1013", "会议", "DDD10月23日15:00会议，1023如何如何", "X"),
+    it("1014", "", "某事如何，1022如何", "1029"),
   ];
   s.focus[10].closed = today();
   s.clients = [
     { name: "ABC1", role: "前", lines: [
-      { product: "鞋1", qty: "224单80532双；225单3000双，226单5000双，估105000双", items: [it("1017", "", "啥事，1023做了啥，打算如何", "1028", true)] },
+      { product: "鞋1", qty: "224单80532双；225单3000双，226单5000双，估105000双", items: [it("1017", "", "啥事，1023做了啥，打算如何", "1028")] },
       { product: "鞋2", qty: "224单0双；225单8532双，估21300双",
-        items: [it("1010", "", "男段3款，1021如何，如何", "1030", false), it("1010", "", "女段2款，1023如何，如何", "1029", true)] } ] },
+        items: [it("1010", "", "男段3款，1021如何，如何", "1030"), it("1010", "", "女段2款，1023如何，如何", "1029")] } ] },
     { name: "ABCM", role: "前后", lines: [
-      { product: "鞋1", qty: "224单3000双；225单2000双，未出0双，226单3000双，估4000双", items: [it("1017", "", "如何如何，1021如何如何", "1030", false)] } ] },
-    { name: "BBB", role: "后", lines: [{ product: "鞋1", qty: "225未出3000双", items: [it("1023", "", "如何如何", "1029", true)] }] },
+      { product: "鞋1", qty: "224单3000双；225单2000双，未出0双，226单3000双，估4000双", items: [it("1017", "", "如何如何，1021如何如何", "1030")] } ] },
+    { name: "BBB", role: "后", lines: [{ product: "鞋1", qty: "225未出3000双", items: [it("1023", "", "如何如何", "1029")] }] },
   ];
-  s.c1none = [it("0430", "", "（英国FGD前）如何，0725寄样，0920如何如何", "1024", false)];
-  s.c2 = [it("0220", "", "（德国ADG）如何，0230如何，0630如何如何", "1110", false)];
+  s.c1none = [it("0430", "", "（英国FGD前）如何，0725寄样，0920如何如何", "1024")];
+  s.c2 = [it("0220", "", "（德国ADG）如何，0230如何，0630如何如何", "1110")];
   return s;
 }
 
@@ -628,12 +637,7 @@ function qtyText(c, l) {
 // ---------- the journal text: one {t, bad} per line; bad = why the line still needs work ----------
 const LINE1 = "--------------------------------------------------------------------------------------";
 const LINE2 = "-----------------------------------------------------";
-function itemText(x, withCat) {
-  const body = (withCat && x.cat ? x.cat + "：" : "") + x.text.trim();
-  // "-1128 S27某项目": the space stays when the text starts with a letter or digit (else the date runs into it)
-  // one rule for everyone (owner, 2026-11-26): a space after the date only before a letter or digit ("-0928 CGA…"), never before Chinese
-  return (editedOn(x) ? "+" : "-") + x.start + (x.start && /^[A-Za-z0-9]/.test(body) ? " " : "") + body + x.plan;
-}
+function itemText(x, withCat) { return (changedToday(x, withCat) ? "+" : "-") + itemBody(x, withCat); }
 function itemBad(x) { return !x.text.trim() ? "事项没写内容" : planOk(x) ? "" : "计划日期要晚于今天"; }
 // C1 clients are counted by 简称: "ABC1/ABCB前" is 2, and the same 简称 on two blocks counts once
 function c1Count() { return new Set(S.clients.flatMap(c => c.name.split(/[\/／]/).map(n => n.replace(/[:：]$/, "").trim()).filter(Boolean))).size; }
@@ -894,43 +898,42 @@ function specFields(sec, spec) {
 // one tracked item (持续关注, client, reminder)
 function itemCard(list, x, withCat) {
   const card = el("div", "icard"); card.dataset.k = "i:" + x.id;
-  const touch = () => touchItem(x);
   const top = el("div", "irow");
   if (withCat) {
     const sel = el("select"); CATS.forEach(c => opt(sel, c, c || "其他")); sel.value = x.cat;
-    sel.addEventListener("change", () => { x.cat = sel.value; touch(); changed(); });
+    sel.addEventListener("change", () => { x.cat = sel.value; changed(); });
     top.append(sel);
   }
-  const text = textBox(() => x.text, v => { x.text = v; touch(); }, "发生了什么、做了什么、打算怎么办", true);
+  const text = textBox(() => x.text, v => { x.text = v; }, "发生了什么、做了什么、打算怎么办", true);
   // the sign this item gets in the journal: + changed today, - not, X finished
   const sign = el("span", "sign");
   refreshers.push(() => {
-    const s = x.plan === "X" ? "X" : editedOn(x) ? "+" : "-";
+    const s = x.plan === "X" ? "X" : changedToday(x, withCat) ? "+" : "-";
     sign.textContent = s; sign.dataset.s = s;
-    sign.title = s === "X" ? "已结束，明天从日志删除" : s === "+" ? "今天改过，日志里是 +" : "今天没改，日志里是 -";
+    sign.title = s === "X" ? "已结束，明天从日志删除" : s === "+" ? "和上一份日志不一样，日志里是 +" : "和上一份日志一样，日志里是 -";
   });
   top.prepend(sign); top.append(text);
   const bottom = el("div", "irow small");
   const start = el("input", "short"); start.value = x.start; start.placeholder = "入日志"; start.title = "入日志的日期（MMDD），或 W43 这样的周数";
-  start.addEventListener("input", () => { x.start = start.value.trim(); touch(); changed(); });
+  start.addEventListener("input", () => { x.start = start.value.trim(); changed(); });
   // plan date: type 4 digits (MMDD); the date it means is spelled out next to it, to check (owner, 2026-11-26)
   const plan = el("input", "short"); plan.inputMode = "numeric"; plan.maxLength = 4; plan.placeholder = "计划MMDD";
   plan.title = "计划日期：4位数字，如 1130（要晚于今天）"; plan.value = x.plan === "X" ? "" : x.plan;
   const said = el("span", "pdate");
   const sayDate = () => sayPlan(plan.value, said);
   sayDate();
-  plan.addEventListener("input", () => { const v = sayDate(); if (v) { x.plan = v; x.closed = ""; touch(); changed(); } });
+  plan.addEventListener("input", () => { const v = sayDate(); if (v) { x.plan = v; x.closed = ""; changed(); } });
   const upd = el("button", "", "今日更新");
   upd.title = "在后面加上今天的日期，接着写今天做了什么";
   upd.addEventListener("click", () => {
     if (!x.text.includes(T())) { x.text = x.text.replace(/[，,\s]+$/, "") + "，" + T(); text.value = x.text; }
-    touch(); changed(); text.focus(); text.setSelectionRange(text.value.length, text.value.length); text.dispatchEvent(new Event("input"));
+    changed(); text.focus(); text.setSelectionRange(text.value.length, text.value.length); text.dispatchEvent(new Event("input"));
   });
   const end = el("button", "", x.plan === "X" ? "恢复" : "结束");
   end.title = "结束 = 计划日期写 X，明天自动从日志删除";
   end.addEventListener("click", () => {
     if (x.plan === "X") { x.plan = ""; x.closed = ""; } else { x.plan = "X"; x.closed = today(); }
-    touch(); renderForm(); changed();
+    renderForm(); changed();
   });
   const del = xBtn("删除这一条", () => { if (confirm("删除这一条？")) { list.splice(list.indexOf(x), 1); renderForm(); changed(); } });
   bottom.append(start, el("span", "arrow", "→"), ...(x.plan === "X" ? [el("b", "", "X")] : [plan, said]), upd, end);
@@ -953,7 +956,7 @@ function itemList(sec, list, withCat) {
     }
     sec.append(card);
   });
-  sec.append(addButton("新事项", () => { list.push(it(T(), "", "", "", true)); renderForm(); changed(); const ts = sec.querySelectorAll(".icard textarea"); ts[ts.length - 1].focus(); }));
+  sec.append(addButton("新事项", () => { list.push(it(T(), "", "", "")); renderForm(); changed(); const ts = sec.querySelectorAll(".icard textarea"); ts[ts.length - 1].focus(); }));
 }
 
 
@@ -1171,6 +1174,8 @@ function render() {
   // drop items closed with X before today (rule 5)
   ["remind", "focus", "c1none", "c2"].forEach(k => { S[k] = S[k].filter(alive); });
   S.clients.forEach(c => c.lines.forEach(l => { l.items = l.items.filter(alive); }));
+  // 2026-12-01: the +/- sign comes from the last journal (changedToday); the edit dates it used to need are gone
+  [...S.remind, ...S.focus, ...S.c1none, ...S.c2, ...S.clients.flatMap(c => c.lines.flatMap(l => l.items))].forEach(x => { delete x.edited; delete x.edits; });
   migrateHours();
   migrateClients();
   migrateFields(S.f); migrateFields(S.prev && S.prev.f);
@@ -1226,7 +1231,7 @@ function parseItem(t, withCat) {
     if (c) { cat = c[1]; text = text.slice(c[0].length); }
   }
   const plan = (m[3] || "").toUpperCase();
-  return { start: m[1] || "", cat, text, plan, edited: "", closed: plan === "X" ? today() : "" };
+  return { start: m[1] || "", cat, text, plan, closed: plan === "X" ? today() : "" };
 }
 // mark = { line number: true/false } from the client ticks in the import dialog (overrides the 3-capitals rule)
 function parseJournal(raw, mark = {}) {

@@ -7,7 +7,7 @@ these tests change only the part they check.
 from browser import Journal
 
 # an item as the page stores it (start date, category, text, plan date)
-ITEM = "(start, cat, text, plan, edited = '', closed = '') => ({ id: 'i' + Math.random(), start, cat, text, plan, edited, closed })"
+ITEM = "(start, cat, text, plan, closed = '') => ({ id: 'i' + Math.random(), start, cat, text, plan, closed })"
 
 
 def test_example_journal_loads():
@@ -33,18 +33,38 @@ def test_hours_written_like_the_group_leader():
     j.done()
 
 
-def test_plus_today_minus_the_next_day():
-    j = Journal("2026-11-26")
-    j.set(f"const it = {ITEM}; S.focus = [it('1120', '品质', '鞋底开胶，1126已换料', '1203', today())]")
+def test_plus_when_the_line_differs_from_the_last_journal():
+    # owner, 2026-12-01: + = the line is not in the last journal saved before today; changing it back gives - again
+    j = Journal("2026-11-25")
+    j.set(f"const it = {ITEM}; S.focus = [it('1120', '品质', '鞋底开胶', '1203')]")
+    assert "-1120品质：鞋底开胶1203" in j.text()                         # no earlier journal: -
+    j.open("2026-11-26")
+    assert "-1120品质：鞋底开胶1203" in j.text()                         # same as on 11-25
+    j.set("S.focus[0].text = '鞋底开胶，1126已换料'")
     assert "+1120品质：鞋底开胶，1126已换料1203" in j.text()
+    j.set("S.focus[0].text = '鞋底开胶'")                                 # a slip, typed back
+    assert "-1120品质：鞋底开胶1203" in j.text()
+    j.set("S.focus[0].text = '鞋底开胶，1126已换料'; S.entries = [{cat: 0, text: '回邮件', min: 30, sign: ''}]")  # hours: 11-26 is kept
     j.open("2026-11-27")
     assert "-1120品质：鞋底开胶，1126已换料1203" in j.text()
     j.done()
 
 
+def test_earlier_day_compares_with_the_journal_before_it():
+    j = Journal("2026-12-01")
+    j.set("S.archive['2026-11-25'] = '-1120品质：鞋底开胶1203'; S.archive['2026-11-27'] = '+1120品质：鞋底开胶，1127已换料1203';"
+          f" const it = {ITEM}; S.focus = [it('1120', '品质', '鞋底开胶，1127已换料', '1203')]")
+    assert "-1120品质：鞋底开胶，1127已换料1203" in j.text()             # same as 11-27
+    j.pg.fill("#day", "2026-11-27")
+    assert "+1120品质：鞋底开胶，1127已换料1203" in j.text()             # differs from 11-25
+    j.done()
+
+
 def test_x_item_shown_on_its_day_then_gone():
-    j = Journal("2026-11-26")
-    j.set(f"const it = {ITEM}; S.focus = [it('1120', '', '样品寄出', 'X', today(), today())]")
+    j = Journal("2026-11-25")
+    j.set(f"const it = {ITEM}; S.focus = [it('1120', '', '样品寄出', '1130')]")
+    j.open("2026-11-26")
+    j.set("S.focus[0].plan = 'X'; S.focus[0].closed = today()")
     assert "+1120样品寄出X" in j.text()
     j.open("2026-11-27")
     assert not [l for l in j.text() if "样品寄出" in l]
@@ -98,7 +118,7 @@ def test_new_week_moves_w_reminders():
     j.open("2026-11-30")
     t = j.text()
     assert "▲提醒：本周第49周" in t
-    assert "-W49周一传未完日常清单表，1130未传，1207" in t, [l for l in t if "W4" in l]
+    assert "+W49周一传未完日常清单表，1130未传，1207" in t, [l for l in t if "W4" in l]   # the page changed the line
     j.done()
 
 
@@ -214,19 +234,6 @@ def test_each_day_keeps_its_own_daily_part():
     assert j.js("[S.f.d2, S.entries.length]") == ["一号的", 1]
     j.pg.reload()                                                        # stored, not only in the open page
     assert j.js("[today(), S.f.d2]") == ["2026-12-01", "一号的"]
-    j.done()
-
-
-def test_plus_stays_when_changed_on_an_earlier_day():
-    j = Journal("2026-12-01")
-    j.set(f"const it = {ITEM}; S.focus = [it('1120', '品质', '鞋底开胶', '1205')]; touchItem(S.focus[0])")
-    j.pg.fill("#day", "2026-11-27")
-    j.set("touchItem(S.focus[0])")
-    assert "+1120品质：鞋底开胶1205" in j.text()
-    j.pg.fill("#day", "2026-11-30")
-    assert "-1120品质：鞋底开胶1205" in j.text()
-    j.pg.fill("#day", "2026-12-01")
-    assert "+1120品质：鞋底开胶1205" in j.text()                       # the later change still counts
     j.done()
 
 

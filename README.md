@@ -18,8 +18,10 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   Old typed hours (imported journals) become entries once (`migrateHours`).
   「格式范本」 shows the group's example journal and rules.
 - **Automatic:** date codes (MMDD), hours total, ISO week no., `+`/`-`
-  (`+` = item changed on the journal's day; every day it was changed is kept,
-  so changing it on an earlier day doesn't take the `+` off a later one), plan dates checked (must be after today), items
+  (owner, 2026-12-01: `+` = the item's line is not, word for word, in the last
+  journal saved before the journal's day (「以前的日志」); `-` = it is. A change
+  typed back gives `-` again; no earlier journal = `-`; a line the page rewrites
+  itself, like a new week number, also gets `+`), plan dates checked (must be after today), items
   ended with `X` disappear the next day, 登记 counts per category, client counts.
 - **Date box (日期):** a day picked by hand stays picked in that tab, also after a
   reload, and the box is yellow while it isn't today; pick today to go back. A
@@ -40,10 +42,11 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   date. **周一传未完日常清单表**: the list is sent every Monday no matter what
   (owner, 2026-12-01); the page writes the rest of that line from the downloads
   of that week up to the journal's day: `1130已传` (the first one; later in the
-  week: that day), else `1130未传` (this Monday); `+` on the day of that download.
+  week: that day), else `1130未传` (this Monday); `+` when that changes the line.
 - 「导入现有日志」 reads a pasted journal; tolerant of spaces and half/full-width
   punctuation, lists every line it can't place (no guessing).
-- 「以前的日志」: the text of each day with hours, last 60 days.
+- 「以前的日志」: the text of each day with hours, last 60 days; the newest one
+  before the journal's day decides each item's `+`/`-`.
 - **Own lines:** every line of the journal text has a grey dot on its left
   (＋ under the mouse): it adds a line of your own right under it, exactly
   as typed, kept every day until deleted (click to edit, × to delete). It
