@@ -4,6 +4,8 @@
 // ---------- dates ----------
 function iso(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
 function fromIso(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+// the real date today (the date box may show another day: DAY)
+const realToday = () => { const n = new Date(); return iso(new Date(n.getFullYear(), n.getMonth(), n.getDate())); };
 function mmdd(d) { return String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0"); }
 function isoWeek(d) {
   const t = new Date(d.getFullYear(), d.getMonth(), d.getDate());

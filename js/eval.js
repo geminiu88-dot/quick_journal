@@ -8,10 +8,7 @@
 // 9) 上次样最终结论 = item 11 of the last round of the same 客户 + 描述. Names under 10) are remembered as chips.
 const EV_SHOES = [["1", "鞋1 夏季凉鞋"], ["2", "鞋2 室内软拖鞋"]];
 const EV_MOLD = [["no", "模具编号"], ["factory", "模具厂"], ["ratio", "倍率"], ["spec", "规格"], ["weight", "克重"]];
-function EV() {
-  if (!S.evals) S.evals = { list: [], names: [], cur: null };
-  return S.evals;
-}
+function EV() { return S.evals; }         // made by upgrade() (journal.js)
 function evNew(from) {
   const e = { id: "ev" + Date.now(), shoe: from ? from.shoe : "1", style: from ? from.style : "", title: from ? from.title : "",
     qty: "", got: T(), len: "", fw: "", bw: "", thick: "", hard: "", weight: "", fit: "", color: "",

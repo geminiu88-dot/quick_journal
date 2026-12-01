@@ -89,6 +89,30 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { msg("保存失败：浏览器不让存数据", true); }
 }
 
+// ---------- saved data: its version, and bringing data saved by an older page up to date ----------
+// S.v = the shape of the saved journal. upgrade() runs when the page opens, after 从备份恢复 and after 导入现有日志:
+// it brings data saved by an older page up to date, once, and adds parts that are missing (日常清单, 评估单).
+// Nothing else changes the shape of S: render() only draws (until 2026-12-02 these fixes ran on every redraw).
+// To change the shape of S: raise DATA_VERSION and add a step for the data saved before.
+const DATA_VERSION = 1;
+function upgrade(s) {
+  if ((s.v || 0) < 1) {
+    if (!s.entries) s.entries = entriesFromHours(s.hours || []);          // typed hours, before time entries
+    (s.clients || []).forEach(upgradeClient);                              // quantity text, before the number boxes
+    migrateFields(s.f); migrateFields(s.prev && s.prev.f);                 // one box per line, before 2026-11-23
+    allItems(s).forEach(x => { delete x.edited; delete x.edits; });       // +/- comes from the last journal (2026-12-01)
+    if (s.todo) delete s.todo.openLog;                                     // a daily count nobody read (2026-12-01)
+  }
+  s.todo ||= { items: [], sends: [] };
+  // 日常清单 file name = your own part (editable) + "-" + the date, e.g. 日常清单-B01组-15.Arthur-20261019.xlsx
+  if (s.todo.fileBase == null) s.todo.fileBase = s.todo.team && s.todo.name ? `日常清单-${s.todo.team}-${s.todo.name}` : "日常清单-B01组-姓名";
+  s.evals ||= { list: [], names: [], cur: null };
+  s.v = DATA_VERSION;
+  return s;
+}
+// every tracked item: reminders, 持续关注, C1无单, C2 and the items under each client's product lines
+function allItems(s) { return [...(s.remind || []), ...(s.focus || []), ...(s.c1none || []), ...(s.c2 || []), ...(s.clients || []).flatMap(c => c.lines.flatMap(l => l.items))]; }
+
 // ---------- a new day ----------
 // Each day keeps its own hours, daily boxes and 工时 entries (S.days, last 60 days; owner, 2026-12-01): picking an
 // earlier day shows that day as it was, a day never opened starts empty with the last typed values as grey hints.
@@ -143,8 +167,9 @@ function itemBody(x, withCat) {
 function changedToday(x, withCat) { const prev = lastJournalLines(); return !!prev && !prev.has(itemBody(x, withCat)); }
 function it(start, cat, text, plan) { return { start, cat, text, plan, closed: "" }; }
 function blank() {
-  return { hours: HOUR_LABELS.map(label => ({ label, h: "", note: "" })), f: {}, weekDate: iso(lastFriday(DAY)), weekSnap: null,
-    remind: [], focus: [], clients: [], c1none: [], c2: [], archive: {}, prev: null, lastDay: today(), cur: today(), days: {} };
+  return { v: DATA_VERSION, hours: HOUR_LABELS.map(label => ({ label, h: "", note: "" })), entries: [], f: {}, weekDate: iso(lastFriday(DAY)), weekSnap: null,
+    remind: [], focus: [], clients: [], c1none: [], c2: [], archive: {}, prev: null, lastDay: today(), cur: today(), days: {},
+    todo: { items: [], sends: [], fileBase: "日常清单-B01组-姓名" }, evals: { list: [], names: [], cur: null } };
 }
 function seed() {
   const s = blank();
@@ -189,19 +214,19 @@ function seed() {
   s.focus[10].closed = today();
   s.clients = [
     { name: "ABC1", role: "前", lines: [
-      { product: "鞋1", qty: "224单80532双；225单3000双，226单5000双，估105000双", items: [it("1017", "", "啥事，1023做了啥，打算如何", "1028")] },
-      { product: "鞋2", qty: "224单0双；225单8532双，估21300双",
+      { product: "鞋1", ...qtyFromText("224单80532双；225单3000双，226单5000双，估105000双"), items: [it("1017", "", "啥事，1023做了啥，打算如何", "1028")] },
+      { product: "鞋2", ...qtyFromText("224单0双；225单8532双，估21300双"),
         items: [it("1010", "", "男段3款，1021如何，如何", "1030"), it("1010", "", "女段2款，1023如何，如何", "1029")] } ] },
     { name: "ABCM", role: "前后", lines: [
-      { product: "鞋1", qty: "224单3000双；225单2000双，未出0双，226单3000双，估4000双", items: [it("1017", "", "如何如何，1021如何如何", "1030")] } ] },
-    { name: "BBB", role: "后", lines: [{ product: "鞋1", qty: "225未出3000双", items: [it("1023", "", "如何如何", "1029")] }] },
+      { product: "鞋1", ...qtyFromText("224单3000双；225单2000双，未出0双，226单3000双，估4000双"), items: [it("1017", "", "如何如何，1021如何如何", "1030")] } ] },
+    { name: "BBB", role: "后", lines: [{ product: "鞋1", ...qtyFromText("225未出3000双"), items: [it("1023", "", "如何如何", "1029")] }] },
   ];
   s.c1none = [it("0430", "", "（英国FGD前）如何，0725寄样，0920如何如何", "1024")];
   s.c2 = [it("0220", "", "（德国ADG）如何，0230如何，0630如何如何", "1110")];
   return s;
 }
 
-let S = load() || seed();
+let S = load() || seed();      // brought up to date by upgrade() at start-up (start.js), once every file is loaded
 
 // ---------- counts ----------
 function alive(x) { return !x.closed || x.closed >= today(); }      // X items stay visible on the day they are closed
@@ -251,10 +276,9 @@ function parseHours(text) {
 function fmtHours(min, sign) { const h = Math.floor(min / 60), m = min % 60; return h + "h" + (m ? String(m).padStart(2, "0") : "") + (sign || ""); }
 function tidyHours(text) { const p = parseHours(text); return p && text.trim() ? fmtHours(p.min, p.sign) : text; }
 // Time is entered as a list of entries (category, what, hours, minutes), like a timesheet app.
-// Old journals (typed hours) are turned into entries once.
-function migrateHours() {
-  if (S.entries) return;
-  S.entries = S.hours.flatMap((h, i) => { const p = parseHours(h.h); return p && p.min ? [{ cat: i, text: h.note || "", min: p.min, sign: p.sign }] : []; });
+// Hours typed per category (saved by the page before time entries) become one entry per category (upgrade).
+function entriesFromHours(hours) {
+  return hours.flatMap((h, i) => { const p = parseHours(h.h); return p && p.min ? [{ cat: i, text: h.note || "", min: p.min, sign: p.sign }] : []; });
 }
 // in the journal: no "0h" (owner, 2026-11-25): 0 min = nothing, 30 min = "30", 90 min = "1h30"
 function fmtOut(min, sign) { const h = Math.floor(min / 60), m = min % 60; return min ? (h ? h + "h" + (m ? String(m).padStart(2, "0") : "") : String(m)) + (sign || "") : ""; }
@@ -279,27 +303,25 @@ function hasHours() { return (S.entries || []).some(e => +e.min > 0); }
 // "delete the year before last on 31 Oct" rule happens by itself.
 const QTY_RE = /\d{3}\s*(单|未出)|未出\s*\d|估\s*\d/;
 const QTY_OWN = /^(\d{3}单\d+双|\d{3}未出\d+双|未出\d+双|估\d+双)([；，;,](\d{3}单\d+双|\d{3}未出\d+双|未出\d+双|估\d+双))*$/;
-function migrateQty(l) {
-  if (l.orders) return;
-  l.orders = {}; l.est = ""; l.unshipped = "";
-  const t = l.qty || "";
-  for (const m of t.matchAll(/(\d{3})\s*单\s*(\d+)\s*双/g)) l.orders[m[1]] = m[2];
-  const u = t.match(/未出\s*(\d+)/); if (u) l.unshipped = u[1];
-  const e = t.match(/估\s*(\d+)/); if (e) l.est = e[1];
-  if (t.trim() && !Object.keys(l.orders).length && !u && !e) l.qtyOld = t;   // couldn't read it: shown as a hint
-  l.qty = "";
+// a quantity line as a journal writes it ("226单5000双，估4000双") -> the number boxes of a product line
+function qtyFromText(t) {
+  const q = { orders: {}, est: "", unshipped: "" };
+  for (const m of t.matchAll(/(\d{3})\s*单\s*(\d+)\s*双/g)) q.orders[m[1]] = m[2];
+  const u = t.match(/未出\s*(\d+)/); if (u) q.unshipped = u[1];
+  const e = t.match(/估\s*(\d+)/); if (e) q.est = e[1];
+  if (t.trim() && !Object.keys(q.orders).length && !u && !e) q.qtyOld = t;   // couldn't read it: shown as a hint
+  return q;
 }
-function migrateClients() {
-  S.clients.forEach(c => {
-    // a quantity line that an old import took for a product line: give it back to the line above
-    for (let i = c.lines.length - 1; i > 0; i--) {
-      const l = c.lines[i];
-      if (QTY_RE.test(l.product) && !l.orders) { const up = c.lines[i - 1]; up.qty = (up.qty || "") + "；" + l.product + (l.qty ? "；" + l.qty : ""); up.items.push(...l.items); c.lines.splice(i, 1); }
-    }
-    c.lines.forEach(migrateQty);
-    // 2026-11-30: no more 不写数量 switch (l.stats): empty boxes are simply left out. A line switched off keeps writing nothing.
-    c.lines.forEach(l => { if (l.stats === false) { l.orders = {}; l.est = ""; l.unshipped = ""; } delete l.stats; });
-  });
+// a client saved by an older page (upgrade)
+function upgradeClient(c) {
+  // a quantity line that an old import took for a product line: give it back to the line above
+  for (let i = c.lines.length - 1; i > 0; i--) {
+    const l = c.lines[i];
+    if (QTY_RE.test(l.product) && !l.orders) { const up = c.lines[i - 1]; up.qty = (up.qty || "") + "；" + l.product + (l.qty ? "；" + l.qty : ""); up.items.push(...l.items); c.lines.splice(i, 1); }
+  }
+  c.lines.forEach(l => { if (!l.orders) Object.assign(l, qtyFromText(l.qty || "")); delete l.qty; });
+  // 2026-11-30: no more 不写数量 switch (l.stats): empty boxes are simply left out. A line switched off keeps writing nothing.
+  c.lines.forEach(l => { if (l.stats === false) { l.orders = {}; l.est = ""; l.unshipped = ""; } delete l.stats; });
 }
 const curYear = () => +bizYear(DAY);
 // role is free text (owner, 2026-11-25): 前/前后/后 or anything else. 前 side = order numbers + 估, 后 side = 未出;
@@ -854,14 +876,11 @@ function sendReminder(x) {
 }
 function render() {
   newDay();
-  // drop items closed with X before today (rule 5)
-  ["remind", "focus", "c1none", "c2"].forEach(k => { S[k] = S[k].filter(alive); });
-  S.clients.forEach(c => c.lines.forEach(l => { l.items = l.items.filter(alive); }));
-  // 2026-12-01: the +/- sign comes from the last journal (changedToday); the edit dates it used to need are gone
-  [...S.remind, ...S.focus, ...S.c1none, ...S.c2, ...S.clients.flatMap(c => c.lines.flatMap(l => l.items))].forEach(x => { delete x.edited; delete x.edits; });
-  migrateHours();
-  migrateClients();
-  migrateFields(S.f); migrateFields(S.prev && S.prev.f);
+  // drop items closed with X before the real today (rule 5). By the real day, not the day picked in the date box:
+  // looking at a later day and coming back must not take today's X lines out of today's journal.
+  const kept = x => !x.closed || x.closed >= realToday();
+  ["remind", "focus", "c1none", "c2"].forEach(k => { S[k] = S[k].filter(kept); });
+  S.clients.forEach(c => c.lines.forEach(l => { l.items = l.items.filter(kept); }));
   syncWeekItems();
   renderForm();
   save();
@@ -943,7 +962,8 @@ function parseJournal(raw, mark = {}) {
       const k = HOUR_LABELS.findIndex(l => rest.startsWith(l));
       const m = k >= 0 && rest.slice(HOUR_LABELS[k].length).match(/^\s*([^（(]*?)\s*(?:[（(](.*)[）)])?\s*$/);
       if (m && /^[1-5]\d[+-]?$/.test(m[1].trim())) m[1] = m[1].trim().replace(/^(\d+)/, "$1m");   // "30" = 30 min (journals without 0h)
-      if (m && parseHours(m[1])) { s.hours[k].h = tidyHours(m[1]); s.hours[k].note = (m[2] || "").trim(); read++; seen("h:" + HOUR_LABELS[k], "hours"); } else miss();
+      const p = m && parseHours(m[1]);
+      if (p) { if (p.min) s.entries.push({ cat: k, text: (m[2] || "").trim(), min: p.min, sign: p.sign }); read++; seen("h:" + HOUR_LABELS[k], "hours"); } else miss();
       continue;
     }
     if (/^▲\s*每日回顾/.test(t)) { sec = "daily"; read++; seen("daily:head"); continue; }
@@ -984,7 +1004,10 @@ function parseJournal(raw, mark = {}) {
       // a line with 双 = quantity line; a line with 3 capitals in a row = client header; any other short line = product line
       if (/\d\s*双/.test(t)) {
         // read only when written exactly as the page writes it ("226单5000双，估4000双"); other wordings stay as typed
-        if (client && pl && QTY_OWN.test(tight(t))) { pl.qty = (pl.qty ? pl.qty + "；" : "") + t; read++; seen("cq:" + pl.id); continue; }
+        if (client && pl && QTY_OWN.test(tight(t))) {
+          const q = qtyFromText(t); Object.assign(pl.orders, q.orders); pl.est ||= q.est; pl.unshipped ||= q.unshipped;
+          read++; seen("cq:" + pl.id); continue;
+        }
         miss(); continue;
       }
       const isClient = n in mark ? mark[n] : /[A-Z]{3}/.test(t);
@@ -994,9 +1017,9 @@ function parseJournal(raw, mark = {}) {
         const r = t.match(/^(.+?)\s*(前后|前|后)\s*(.*)$/), w = t.match(/^(\S+)\s*(.*)$/);
         const [name, role, product] = r ? [r[1], r[2], r[3]] : [w[1], "", w[2]];
         client = { name: name.trim(), role, lines: [] }; s.clients.push(client);
-        pl = { id: newId(), product: product.trim(), qty: "", items: [] }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue;
+        pl = { id: newId(), product: product.trim(), orders: {}, est: "", unshipped: "", items: [] }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue;
       }
-      if (client && t.length <= 20) { pl = { id: newId(), product: t, qty: "", items: [] }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue; }
+      if (client && t.length <= 20) { pl = { id: newId(), product: t, orders: {}, est: "", unshipped: "", items: [] }; client.lines.push(pl); read++; seen("cl:" + pl.id); continue; }
     }
     miss();
   }
@@ -1006,7 +1029,6 @@ function parseJournal(raw, mark = {}) {
 // ---------- toolbar ----------
 const dayInput = document.getElementById("day");
 dayInput.value = today();
-const realToday = () => { const n = new Date(); return iso(new Date(n.getFullYear(), n.getMonth(), n.getDate())); };
 let pickedDay = false;   // true while another day than today is chosen by hand in the date box (the box is yellow)
 function markPicked() {
   pickedDay = today() !== realToday();
@@ -1120,8 +1142,9 @@ function check() {
 }
 impDo.addEventListener("click", () => {
   if (!parsed || !confirm("用这份日志替换页面上现在的内容？")) return;
-  const keep = { archive: S.archive, todo: S.todo, evals: S.evals, days: S.days || {} }; S = parsed.s; Object.assign(S, keep);   // own lines: the imported ones
-  S.prev = { f: { ...S.f }, hours: S.hours.map(h => ({ ...h })) };
+  const keep = { archive: S.archive, todo: S.todo, evals: S.evals, days: S.days || {} };   // own lines: the imported ones
+  S = upgrade(Object.assign(parsed.s, keep));
+  S.prev = { f: { ...S.f } };
   impDlg.close(); render(); toast("已导入");
 });
 
@@ -1132,7 +1155,7 @@ document.getElementById("export").addEventListener("click", () => {
 document.getElementById("import").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   try { const d = JSON.parse(await f.text()); if (!d.hours || !d.focus) throw 0;
-    if (!confirm("用备份文件替换现在的日志？")) return; S = d; render(); toast("已恢复");
+    if (!confirm("用备份文件替换现在的日志？")) return; S = upgrade(d); render(); toast("已恢复");
   } catch (err) { toast("这个文件不是日志备份"); }
   e.target.value = "";
 });

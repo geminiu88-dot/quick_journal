@@ -55,13 +55,7 @@ function sheetOf(x) {
   return s.sheet === "indirect" && !hasBoss() ? "direct" : s.sheet;
 }
 const isF = x => !LIST01.includes(sheetOf(x));
-function TD() {
-  if (!S.todo) S.todo = { items: [], sends: [], statsBase: {} };
-  delete S.todo.openLog;          // a daily count of open tasks, never read (removed 2026-12-01)
-  // file name = your own part (editable) + "-" + today's date, e.g. 日常清单-B01组-15.Arthur-20261019.xlsx
-  if (S.todo.fileBase == null) S.todo.fileBase = S.todo.team && S.todo.name ? `日常清单-${S.todo.team}-${S.todo.name}` : "日常清单-B01组-姓名";
-  return S.todo;
-}
+function TD() { return S.todo; }          // made by upgrade() (journal.js)
 const fileDate = () => DAY.getFullYear() + T();
 const fileName = () => TD().fileBase.trim() + "-" + fileDate() + ".xlsx";
 function source(code) { const m = (code || "").trim().toUpperCase().match(CODE_RE); return m ? SOURCES[m[2]] : null; }

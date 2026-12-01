@@ -16,7 +16,8 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   category, what you did, hours + minutes from menus, optional +/-. The @
   lines are written from them in the group leader's format (`4h15` = 4 h 15
   min): one entry -> its text in brackets, several -> each with its time.
-  Old typed hours (imported journals) become entries once (`migrateHours`).
+  Hours typed in an imported journal become entries; hours saved by an
+  older page become entries once (`upgrade`).
   「格式范本」 shows the group's example journal and rules.
 - **Automatic:** date codes (MMDD), hours total, ISO week no., `+`/`-`
   (owner, 2026-12-01: `+` = the item's line is not, word for word, in the last

@@ -32,5 +32,6 @@ document.getElementById("xlsxIn").addEventListener("change", async e => {
 });
 
 let startTab = "journal"; try { startTab = localStorage.getItem("journal-tab") || "journal"; } catch (e) {}
+S = upgrade(S);      // data saved by an older page: brought up to date once, before anything is drawn
 render();
 tab(startTab);

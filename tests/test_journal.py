@@ -125,8 +125,8 @@ def test_new_week_moves_w_reminders():
 def test_c1_count_by_short_name():
     # ABC1/ABCB on one block = 2 clients; the same 简称 on another block counts once
     j = Journal("2026-11-27")
-    j.set("S.clients = [{name: 'ABC1/ABCB', role: '前', lines: [{product: '鞋1', items: []}]},"
-          " {name: 'ABC1', role: '后', lines: [{product: '鞋2', items: []}]}]")
+    j.set("S.clients = [{name: 'ABC1/ABCB', role: '前', lines: [{product: '鞋1', orders: {}, items: []}]},"
+          " {name: 'ABC1', role: '后', lines: [{product: '鞋2', orders: {}, items: []}]}]")
     assert "●C1有单老客：2客" in j.text()
     j.done()
 
@@ -203,6 +203,35 @@ def test_backup_and_restore():
     assert k.js("S.f.w5") == "备份测试"
     assert k.text() == j.text()
     j.done(), k.done()
+
+
+def test_data_saved_by_an_older_page_is_brought_up_to_date():
+    # 2026-12-02: data saved before the version number gets its fixes once, at load (upgrade), not on every redraw
+    labels = ["邮件回复", "立项开发", "搜款推客", "其他开发", "定单相关", "单据", "整样", "其他事务"]
+    old = {"hours": [{"label": l, "h": "1h" if i == 0 else "", "note": "回邮件" if i == 0 else ""} for i, l in enumerate(labels)],
+           "f": {}, "weekDate": "2026-11-20", "remind": [], "c1none": [], "c2": [], "archive": {}, "prev": None,
+           "lastDay": "2026-11-27", "cur": "2026-11-27",
+           "focus": [{"start": "1120", "cat": "品质", "text": "鞋底开胶", "plan": "1203", "closed": "", "edited": "2026-11-20"}],
+           "clients": [{"name": "ABC1", "role": "前", "lines": [{"product": "鞋1", "qty": "226单5000双，估4000双", "items": []}]}],
+           "todo": {"items": [], "sends": [], "openLog": {"2026-11-20": 3}}}
+    j = Journal("2026-11-27", state=old)
+    t = j.text()
+    assert t[0] == "@邮件回复1h（回邮件）", t[0]
+    assert "226单5000双，估4000双" in t
+    assert j.js("[S.v, 'edited' in S.focus[0], 'openLog' in S.todo, 'qty' in S.clients[0].lines[0], S.todo.fileBase]") == \
+        [1, False, False, False, "日常清单-B01组-姓名"]
+    j.done()
+
+
+def test_looking_at_a_later_day_keeps_todays_x_lines():
+    # items closed with X today stay in today's journal, also after picking tomorrow in the date box and coming back
+    j = Journal("2026-11-27")
+    j.set(f"const it = {ITEM}; S.focus = [it('1120', '品质', '做完了', 'X', today())]")
+    j.js("() => { DAY = fromIso('2026-11-28'); markPicked(); render(); }")
+    assert not any("做完了" in l for l in j.text())        # tomorrow: gone from the journal
+    j.js("() => { DAY = fromIso('2026-11-27'); markPicked(); render(); }")
+    assert any(l.endswith("1120品质：做完了X") for l in j.text())
+    j.done()
 
 
 def test_date_box_always_shows_the_pages_day():
