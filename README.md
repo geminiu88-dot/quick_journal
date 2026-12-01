@@ -9,8 +9,9 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   (localStorage, key `journal-bc-v1`). Nothing is uploaded anywhere. Clearing
   the browser's data wipes it, so use 「备份到文件」 now and then
   (「从备份恢复」 puts it back). Keep the file in one fixed place.
-- **One file, no libraries,** works offline: double-click `index.html`
-  (Chrome or Edge).
+- **No libraries, no build step,** works offline: double-click `index.html`
+  (Chrome or Edge). The page is `index.html` + `style.css` + the files in
+  `js/` (see **Files** below): keep them together.
 - **Hours** are a list of time entries (今日工时, like a timesheet app):
   category, what you did, hours + minutes from menus, optional +/-. The @
   lines are written from them in the group leader's format (`4h15` = 4 h 15
@@ -230,6 +231,33 @@ untrustworthy). What a download keeps, checked by `tests/test_export.py`:
 - Sheets the page doesn't fill (03, 须知, F sheets' pictures) go out byte for
   byte. Excel recalculates formulas on opening.
 
+## Files
+
+Plain HTML, CSS and JavaScript, loaded in a fixed order with no build step
+(owner, 2026-12-02: split out of one 2,800-line `index.html`). The scripts share
+one global scope: a function in one file can be used from another once the
+page has loaded. (The usual way is JavaScript modules joined by a bundler, a
+build step; plain scripts need nothing installed and open from the folder.)
+
+| File | What it holds |
+|---|---|
+| `index.html` | the layout: toolbar, tabs, dialogs, and the files below in loading order |
+| `style.css` | colours (light and dark) and the look of every tab |
+| `js/dates.js` | dates: MMDD, ISO weeks, the business year |
+| `js/sample.js` | the group's Word template: its example journal and 14 rules |
+| `js/journal.js` | 日志 tab: saved data, fixed lines, form, journal text, new day, import, toolbar |
+| `js/default-xlsx.js` | the built-in 日常清单 Excel (base64) |
+| `js/todo.js` | 日常清单 tab: codes, status rules, kanban, cards |
+| `js/xlsx.js` | 日常清单 Excel: zip, sheets, 01/02 rebuild, F sheets, import, never lose a task |
+| `js/eval.js` | 评估单 tab |
+| `js/start.js` | tabs, the Excel buttons, start-up (loaded last) |
+| `sizes.html`, `erp.html` | 尺码 and 旧ERP书签 tabs (`erp.html` is made by smol_system: never edit it here) |
+
+**Releasing:** `index.html`, `style.css` and `js/` go live together. Change the
+`?v=` date on the `<link>` and every `<script>` tag in `index.html` at each
+release, so a browser never mixes new and old files (GitHub Pages lets browsers
+keep a file for 10 minutes). **Preview:** copy all of them into `preview/`.
+
 ## Tests
 
 **Run them before every release to live** (every push to `main`, which is
@@ -264,4 +292,4 @@ page fails the test. Only made-up data: never a colleague's real file here
 
 (The usual way for a JavaScript page is Node + npm with tests in JavaScript;
 these are in Python because the smol_system setup already has everything,
-and the page stays one file. `tests/browser.py` holds the shared helpers.)
+and the page needs no build step. `tests/browser.py` holds the shared helpers.)
