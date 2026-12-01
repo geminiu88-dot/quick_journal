@@ -27,6 +27,11 @@ exact format on the right, made from the form. 「复制日志」 copies that te
 - **Date box (日期):** a day picked by hand stays picked in that tab, also after a
   reload, and the box is yellow while it isn't today; pick today to go back. A
   new tab starts on today. Number boxes grow to show their whole grey hint.
+- **Empty boxes:** in ▲每日回顾, ●●每周回顾 and the client numbers, a box left
+  empty is left out of the journal together with its clause (the words from
+  the ，；（ before it, e.g. "，船期预警2"); nothing turns red for it. Boxes
+  marked 没有就空着 just stay empty. The label and date of the line always
+  stay. The client's 前/后 box is a plain text box.
 - **Each day keeps its own part** (owner, 2026-12-01): hours (工时 entries) and
   the ▲每日回顾 boxes are stored per day (last 60 days). Picking an earlier day
   shows that day as it was; a day never opened starts empty, with the last

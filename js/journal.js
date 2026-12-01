@@ -297,8 +297,8 @@ function migrateClients() {
       if (QTY_RE.test(l.product) && !l.orders) { const up = c.lines[i - 1]; up.qty = (up.qty || "") + "；" + l.product + (l.qty ? "；" + l.qty : ""); up.items.push(...l.items); c.lines.splice(i, 1); }
     }
     c.lines.forEach(migrateQty);
-    // 2026-11-25: quantities are optional per product line (l.stats); lines that have numbers keep them on
-    c.lines.forEach(l => { if (l.stats == null) l.stats = [...Object.values(l.orders || {}), l.est, l.unshipped].some(v => v !== "" && v != null); });
+    // 2026-11-30: no more 不写数量 switch (l.stats): empty boxes are simply left out. A line switched off keeps writing nothing.
+    c.lines.forEach(l => { if (l.stats === false) { l.orders = {}; l.est = ""; l.unshipped = ""; } delete l.stats; });
   });
 }
 const curYear = () => +bizYear(DAY);
@@ -308,7 +308,6 @@ const isFront = r => !/后/.test(r || "") || /前/.test(r || "");
 const isBack = r => /后/.test(r || "") || !/前/.test(r || "");
 function qtyText(c, l) {
   const y = curYear(), o = l.orders || {}, has = v => v !== "" && v != null, r = c.role;
-  if (l.stats === false) return "";
   if (!isFront(r)) return has(l.unshipped) ? y + "未出" + l.unshipped + "双" : "";
   const years = [y - 1, y].filter(k => has(o[k])).map(k => k + "单" + o[k] + "双").join("；");
   const rest = [];
@@ -331,17 +330,29 @@ function rawOf(spec) {
   const fs = spec.filter(p => p.f), raw = (S.raw || {})[spec[0]];
   return raw && fs.length && fs.every(p => !(S.f[p.f] || "").trim()) ? raw : "";
 }
+// A fixed line = its label and date, then clauses. A clause starts at ，；,;（ and runs to the next one, e.g.
+// "，船期预警" + box. A clause with an empty box is left out of the journal, nothing turns red (owner, 2026-11-30).
+// Boxes marked "o" (没有就空着) and boxes with their own pre text are just left empty, their clause stays.
+function clausesOf(spec) {
+  const out = [[]];
+  spec.slice(2).forEach(p => {
+    if (typeof p !== "string") { out[out.length - 1].push(p); return; }
+    p.split(/(?=[，,；;（(])/).forEach((s, k) => { if (k || /^[，,；;（(]/.test(s)) out.push([]); out[out.length - 1].push(s); });
+  });
+  return { head: spec.slice(0, 2), clauses: out.filter(c => c.length) };
+}
+const needed = p => p.f && kindOf(p.f) !== "o" && !p.pre;
 function specText(spec) {
   const raw = rawOf(spec); if (raw) return { t: raw, bad: "" };
-  let bad = "";
-  const t = spec.map(p => {
+  const part = p => {
     if (typeof p === "string") return p;
     if (p.d) return T();
     if (p.w) return mmdd(fromIso(S.weekDate));
     if (p.c) return String(calcValue(p.c));
-    const v = (S.f[p.f] || "").trim(); if (!v && kindOf(p.f) !== "o" && !p.pre) bad = "有空没填"; return v && p.pre ? p.pre + v : v;
-  }).join("");
-  return { t, bad };
+    const v = (S.f[p.f] || "").trim(); return v && p.pre ? p.pre + v : v;
+  };
+  const { head, clauses } = clausesOf(spec), kept = clauses.filter(c => !c.some(p => needed(p) && !(S.f[p.f] || "").trim()));
+  return { t: [...head, ...kept.flat()].map(part).join(""), bad: "" };
 }
 // rule 9: no needless spaces. A space stays only between two letters/digits (e.g. "1120 C1日志"), where it separates words.
 function tight(t) {
@@ -563,7 +574,6 @@ function specFields(sec, spec) {
         box.style.width = Math.max(110, Math.ceil(w)) + "px"; };
       queueMicrotask(fit); box.addEventListener("input", fit);
     }
-    if (kind !== "o" && !p.pre) refreshers.push(() => box.classList.toggle("bad", !(S.f[p.f] || "").trim()));
     f.append(box);
     if (prev && !short) {
       const same = el("button", "same", "用上次的");
@@ -686,7 +696,7 @@ function applyClientNumbers(text) {
   const y = 200 + d.year % 100;
   if (y !== curYear()) return { error: `系统页面是 ${d.year} 年度，日志现在是 ${curYear()} 年度：请在客户总表选对年度再复制。` };
   const by = {}; d.clients.forEach(c => { by[c.name] = c; });
-  const res = { filled: [], missing: [], added: [], extra: [], skipped: [] };
+  const res = { filled: [], missing: [], added: [], extra: [] };
   const names = d.clients.flatMap(c => c.lines.map(l => l.product));
   S.clients.forEach(c => {
     const src = by[(c.name || "").trim().toUpperCase()];
@@ -697,10 +707,9 @@ function applyClientNumbers(text) {
       // the journal line of this product (same name, else a line not named after a system product yet);
       // only lines with 数量 switched on are filled, and no line is added (owner, 2026-11-25)
       let l = c.lines.find(x => x.product === w.product);
-      if (!l) { l = c.lines.find(x => !used.has(x) && x.stats !== false && !names.includes(x.product)); if (l) l.product = w.product; }
+      if (!l) { l = c.lines.find(x => !used.has(x) && !names.includes(x.product)); if (l) l.product = w.product; }
       if (!l) { res.added.push(c.name + " " + w.product); return; }
       used.add(l);
-      if (l.stats === false) { res.skipped.push(c.name + " " + l.product); return; }
       const chg = {}, set = (key, old, v, put) => { if ((old ?? "") !== v) chg[key] = old ?? ""; put(v); };
       l.orders ||= {};
       set("o" + (y - 1), l.orders[y - 1], String(w.last), v => { l.orders[y - 1] = v; });
@@ -709,7 +718,7 @@ function applyClientNumbers(text) {
       set("e", l.est, String(w.est), v => { l.est = v; });
       CHG.set(l, chg);
     });
-    c.lines.filter(x => !used.has(x) && x.stats !== false).forEach(x => res.extra.push(c.name + " " + (x.product || "（没写产品线）")));
+    c.lines.filter(x => !used.has(x)).forEach(x => res.extra.push(c.name + " " + (x.product || "（没写产品线）")));
     res.filled.push(c.name);
   });
   return res;
@@ -721,7 +730,6 @@ function pasteClientNumbers() {
     renderForm(); changed();
     const parts = ["已填 " + r.filled.length + " 个客户" + (r.filled.length ? "：" + r.filled.join("、") : "")];
     if (r.added.length) parts.push("系统里有单、日志里没有这条产品线（没加，要的话自己按「＋ 产品线」）：" + r.added.join("、"));
-    if (r.skipped.length) parts.push("不写数量的产品线，跳过：" + r.skipped.join("、"));
     if (r.extra.length) parts.push("系统里今年去年都没单、没动的产品线：" + r.extra.join("、"));
     if (r.missing.length) parts.push("系统页面上没找到：" + r.missing.join("、") + "（简称不一样，或没显示在客户总表里）");
     if (!S.clients.length) parts.push("日志里还没有客户：先按「＋ 客户」写上简称，再粘贴。");
@@ -739,13 +747,12 @@ function clientsSection() {
   paste.addEventListener("click", pasteClientNumbers);
   sys.append(paste, el("span", "hint", "数量不用手抄：在旧系统「客户总表」页面点书签「复制本页」，再回来按这里。"));
   sec.append(sys); sec.dataset.k = "c1:head";
-  const dl = el("datalist"); dl.id = "roleList"; ["前", "前后", "后"].forEach(v => { const o = el("option"); o.value = v; dl.append(o); }); sec.append(dl);
   S.clients.forEach(c => {
     const card = el("div", "ccard");
     const head = el("div", "irow");
     const name = el("input", "short"); name.value = c.name; name.placeholder = "简称";
     name.addEventListener("input", () => { c.name = name.value.trim(); changed(); });
-    const role = el("input", "short"); role.value = c.role || ""; role.placeholder = "前/后/前后…"; role.setAttribute("list", "roleList");
+    const role = el("input", "short"); role.value = c.role || ""; role.placeholder = "前/后/前后…";
     role.addEventListener("input", () => { c.role = role.value.trim(); changed(); });
     role.addEventListener("change", () => renderForm());   // which number boxes show depends on 前/后
     const delC = xBtn("删除客户", () => { if (confirm("删除客户 " + c.name + "？")) { S.clients.splice(S.clients.indexOf(c), 1); renderForm(); changed(); } });
@@ -761,25 +768,17 @@ function clientsSection() {
       r1.append(prod);
       if (c.lines.length > 1) { const d = xBtn("删除产品线", () => { if (confirm("删除这条产品线？")) { c.lines.splice(i, 1); renderForm(); changed(); } }); pl.append(d); }
       pl.append(r1);
-      // pairs: number boxes, which ones depends on 前/后; only when this line has 数量 switched on
-      if (l.stats === false) {
-        const on = el("button", "", "＋ 数量"); on.title = "这条产品线写下单双数（粘贴系统数量也会填它）";
-        on.addEventListener("click", () => { l.stats = true; renderForm(); changed(); });
-        pl.append(on); itemList(pl, l.items, false); card.append(pl); return;
-      }
+      // pairs: number boxes, which ones depends on 前/后; an empty box is left out of the line
       const y = curYear(), r2 = el("div", "irow qty");
       const num = (label, get, set, tip, key) => {
         const w = el("label", "num"), b = el("input"); b.inputMode = "numeric"; b.value = get() ?? ""; b.placeholder = "双数";
         if (tip) w.title = tip;
         b.addEventListener("input", () => { set(b.value.replace(/[^\d]/g, "")); changed(); });
-        refreshers.push(() => b.classList.toggle("bad", b.dataset.req === "1" && (get() ?? "") === ""));
         const was = (CHG.get(l) || {})[key];
         if (was !== undefined) { b.classList.add("chg"); b.title = "从系统填的，原来是：" + (was === "" ? "空" : was); }
         w.append(label, b); r2.append(w); return b;
       };
       r2.append(el("span", "qlabel", isFront(c.role) ? "下单双数" : "双数"));
-      const off = el("button", "", "不写数量"); off.style.fontSize = "12px"; off.title = "这条产品线不写数量（粘贴系统数量也跳过它）";
-      off.addEventListener("click", () => { l.stats = false; renderForm(); changed(); });
       if (isFront(c.role)) {
         num(`${y - 1}年度`, () => l.orders[y - 1], v => { l.orders[y - 1] = v; }, "上个业务年度下单的双数", "o" + (y - 1));
         num(`${y}年度`, () => l.orders[y], v => { l.orders[y] = v; }, "这个业务年度（11月-10月）到现在下单的双数", "o" + y);
@@ -787,16 +786,16 @@ function clientsSection() {
       }
       if (isBack(c.role)) num("未出", () => l.unshipped, v => { l.unshipped = v; }, "这个业务年度已下单、还没出货的双数（可空）", "u");
       if (isFront(c.role)) num("估", () => l.est, v => { l.est = v; }, "这个业务年度估计还会再下单的双数（可空）", "e");
-      r2.append(off); pl.append(r2);
+      pl.append(r2);
       if (l.qtyOld) pl.append(el("div", "hint", "以前写的（没读懂，请填进上面的格子）：" + l.qtyOld));
       const out = el("div", "fout"); out.append("→ ", calc(() => qtyText(c, l) || "（没填数量，不写这一行）")); pl.append(out);
       itemList(pl, l.items, false);
       card.append(pl);
     });
-    card.append(addButton("产品线", () => { c.lines.push({ product: "", qty: "", orders: {}, est: "", unshipped: "", items: [], stats: true }); renderForm(); changed(); }));
+    card.append(addButton("产品线", () => { c.lines.push({ product: "", qty: "", orders: {}, est: "", unshipped: "", items: [] }); renderForm(); changed(); }));
     sec.append(card);
   });
-  sec.append(addButton("客户", () => { S.clients.push({ name: "", role: "前", lines: [{ product: "", qty: "", orders: {}, est: "", unshipped: "", items: [], stats: true }] }); renderForm(); changed(); }));
+  sec.append(addButton("客户", () => { S.clients.push({ name: "", role: "前", lines: [{ product: "", qty: "", orders: {}, est: "", unshipped: "", items: [] }] }); renderForm(); changed(); }));
 }
 
 const keyed = (k, sec) => { sec.dataset.k = k; return sec; };
@@ -888,8 +887,11 @@ function litRe(s) {
     return alt ? "[" + ch + alt + "]" : ch.replace(/[.*+?^${}()|[\]\\\/-]/g, "\\$&");
   }).join("\\s*");
 }
+// a clause with a box may be missing (its box was empty)
 function specRe(spec) {
-  return new RegExp("^" + spec.map(p => typeof p === "string" ? litRe(p) : p.f ? (p.pre ? "(?:" + litRe(p.pre) + "(.*?))?" : "(.*?)") : p.c ? ".*?" : "\\s*\\d{4}\\s*").join("") + "\\s*$");
+  const re = p => typeof p === "string" ? litRe(p) : p.f ? (p.pre ? "(?:" + litRe(p.pre) + "(.*?))?" : "(.*?)") : p.c ? ".*?" : "\\s*\\d{4}\\s*";
+  const { head, clauses } = clausesOf(spec);
+  return new RegExp("^" + head.map(re).join("") + clauses.map(c => c.some(needed) ? "(?:" + c.map(re).join("") + ")?" : c.map(re).join("")).join("") + "\\s*$");
 }
 // second try for a fixed line written a bit differently: any of ，,；;、 between parts (or none), units like 天/款
 // may be missing, a date only needed after the label, number boxes take only numbers. The page writes it back

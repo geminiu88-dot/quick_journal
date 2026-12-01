@@ -145,6 +145,27 @@ def test_import_reads_back_what_the_page_wrote():
     j.done()
 
 
+def test_empty_box_leaves_out_its_clause():
+    # an empty box: its clause is not written and nothing is red; import reads the shorter line back
+    j = Journal("2026-11-27")
+    j.set("S.f.w8a = '2'; S.f.w8b = ''; S.f.d4n = ''; S.f.d4q = '1'; S.f.d4c = ''")
+    t = j.text()
+    assert "*进度核对/船期预警：1127进度核对2；持续关注区登记：进度核对" in "".join(t), [x for x in t if "进度核对/" in x]
+    line = next(x for x in t if x.startswith("*客户投诉"))
+    assert line.startswith("*客户投诉：1127,知会QC/QA：1条，今入持续关注区登记客诉："), line
+    assert j.js("genLines().filter(l => l.t.startsWith('*客户投诉') || l.t.startsWith('*进度核对')).every(l => !l.bad)")
+    f = j.js("() => parseJournal(journalText()).s.f")
+    assert (f["w8a"], f["w8b"], f["d4n"], f["d4q"], f["d4c"]) == ("2", "", "", "1", ""), f
+    j.done()
+
+
+def test_client_role_is_a_plain_text_box():
+    j = Journal("2026-11-27")
+    assert j.js("[...document.querySelectorAll('input[list]')].length") == 0
+    assert "不写数量" not in j.js("document.body.innerText")
+    j.done()
+
+
 def test_import_keeps_unread_lines_as_own_lines():
     j = Journal("2026-11-27")
     r = j.js("""() => { const t = journalText().split('\\r\\n'); t.splice(12, 0, '这行谁也看不懂'); const p = parseJournal(t.join('\\n'));
