@@ -192,8 +192,8 @@ details.unread { background: none; border: 0; padding: 0; margin-top: 12px; } .u
 .card .chip.st[data-s="OK"] { background: var(--ok); color: #fff; } .card .chip.st[data-s="G"] { background: var(--edit-line); color: #000; }
 .notes { width: 100%; margin-top: 6px; font: inherit; line-height: 1.6; padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px;
   background: var(--edit); color: var(--ink); resize: none; overflow: hidden; }
-.cardbtns { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
-.cardbtns button { font: inherit; font-size: 13px; padding: 1px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.cardbtns { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 4px; }   /* no room: the red note goes below */
+.cardbtns button { white-space: nowrap; font: inherit; font-size: 13px; padding: 1px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); cursor: pointer; }
 .prob { color: var(--bad-line); font-size: 13px; }
 /* removing something = a small cross in its top right corner */
 button.x, .fsec button.x { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px;
