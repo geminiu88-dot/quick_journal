@@ -68,7 +68,9 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   (ticked = client) to fix misreads. Unread lines are kept as own lines.
 - **Boss list**: items on 01间接上级 are counted on their own daily line under
   组内日常清单表 (*老板日常清单表：…，传递：无传 when nothing came in or closed today), only when that list has items; the group
-  line counts 01直接上级 only.
+  line counts 01直接上级 only. A tick box 「不写」 beside it on the form (owner,
+  2026-12-02; unticked at first, remembered on that PC) leaves the line out of
+  the journal only: kanban, counts and Excel stay.
 - **Import, more:** fixed lines worded a bit differently get a looser second read
   (separators/units may differ, number boxes take only numbers) and are written back in
   the template's words; if even that fails, the line is kept as typed (`S.raw`) until a
