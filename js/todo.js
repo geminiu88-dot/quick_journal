@@ -315,15 +315,16 @@ async function loadImages() {
   imagesLoading = false;
 }
 // a plan date box (4 digits, MMDD) spells out the date it means next to it, to check (owner, 2026-11-26);
-// returns the date when it is a real day, else ""
-function sayPlan(value, said, forever) {
+// returns the date when it is a real day, else "". On a to-do card (card: 9999 allowed too) a date that has passed
+// is not said here as well: the card's red note already says it (计划日期 1130 已过 / 计划今天到期, 2026-12-02)
+function sayPlan(value, said, card) {
   const v = value.trim();
-  if (forever && v === FOREVER) { said.textContent = "长期，没有期限"; said.classList.remove("bad"); return v; }
+  if (card && v === FOREVER) { said.textContent = "长期，没有期限"; said.classList.remove("bad"); return v; }
   const d = nearestDay(v, DAY), ok = d && d.getDate() === +v.slice(2);
   const days = ok ? Math.round((d - DAY) / 864e5) : 0;
   said.textContent = !v ? "" : !/^\d{4}$/.test(v) ? "要4位数字，如 1130" : !ok ? "没有这一天" :
-    (d.getMonth() + 1) + "月" + d.getDate() + "日 周" + "日一二三四五六"[d.getDay()] + (days > 0 ? "，还有" + days + "天" : "，要晚于今天");
-  said.classList.toggle("bad", !!v && !(ok && days > 0));
+    (d.getMonth() + 1) + "月" + d.getDate() + "日 周" + "日一二三四五六"[d.getDay()] + (days > 0 ? "，还有" + days + "天" : card ? "" : "，要晚于今天");
+  said.classList.toggle("bad", !!v && !(ok && (days > 0 || card)));
   return ok ? v : "";
 }
 // ---------- a task's card ----------

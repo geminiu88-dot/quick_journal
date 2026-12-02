@@ -45,6 +45,18 @@ def test_plan_date_also_on_a_line_without_its_date():
     j.done()
 
 
+def test_past_plan_date_said_once_and_buttons_stay_on_one_line():
+    # owner, 2026-12-02: a passed plan date was said twice and squeezed the buttons into one-character columns
+    j = Journal("2026-12-02")
+    tasks(j, ("1124A-01", "1124已查收\n1127问工厂，寄样7天内/时效快1130", "2026-11-24"))
+    j.pg.set_viewport_size({"width": 1000, "height": 600})
+    j.pg.click("#tabTodo")
+    bar = j.pg.inner_text(".cardbtns")
+    assert bar.count("1130 已过") == 1 and "要晚于今天" not in bar, bar
+    assert all(h < 30 for h in j.js("[...document.querySelectorAll('.cardbtns button')].map(b => b.offsetHeight)"))
+    j.done()
+
+
 def test_journal_line_counts():
     j = Journal("2026-11-27")      # Friday
     tasks(j, ("1127A-01", "1127已查收1201", "2026-11-27"),            # came in today
