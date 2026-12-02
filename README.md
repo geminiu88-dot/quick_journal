@@ -9,13 +9,15 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   (localStorage, key `journal-bc-v1`). Nothing is uploaded anywhere. Clearing
   the browser's data wipes it, so use 「备份到文件」 now and then
   (「从备份恢复」 puts it back). Keep the file in one fixed place.
-- **One file, no libraries,** works offline: double-click `index.html`
-  (Chrome or Edge).
+- **No libraries, no build step,** works offline: double-click `index.html`
+  (Chrome or Edge). The page is `index.html` + `style.css` + the files in
+  `js/` (see **Files** below): keep them together.
 - **Hours** are a list of time entries (今日工时, like a timesheet app):
   category, what you did, hours + minutes from menus, optional +/-. The @
   lines are written from them in the group leader's format (`4h15` = 4 h 15
   min): one entry -> its text in brackets, several -> each with its time.
-  Old typed hours (imported journals) become entries once (`migrateHours`).
+  Hours typed in an imported journal become entries; hours saved by an
+  older page become entries once (`upgrade`).
   「格式范本」 shows the group's example journal and rules.
 - **Automatic:** date codes (MMDD), hours total, ISO week no., `+`/`-`
   (owner, 2026-12-01: `+` = the item's line is not, word for word, in the last
@@ -26,6 +28,11 @@ exact format on the right, made from the form. 「复制日志」 copies that te
 - **Date box (日期):** a day picked by hand stays picked in that tab, also after a
   reload, and the box is yellow while it isn't today; pick today to go back. A
   new tab starts on today. Number boxes grow to show their whole grey hint.
+- **Empty boxes:** in ▲每日回顾, ●●每周回顾 and the client numbers, a box left
+  empty is left out of the journal together with its clause (the words from
+  the ，；（ before it, e.g. "，船期预警2"); nothing turns red for it. Boxes
+  marked 没有就空着 just stay empty. The label and date of the line always
+  stay. The client's 前/后 box is a plain text box.
 - **Each day keeps its own part** (owner, 2026-12-01): hours (工时 entries) and
   the ▲每日回顾 boxes are stored per day (last 60 days). Picking an earlier day
   shows that day as it was; a day never opened starts empty, with the last
@@ -61,7 +68,9 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   (ticked = client) to fix misreads. Unread lines are kept as own lines.
 - **Boss list**: items on 01间接上级 are counted on their own daily line under
   组内日常清单表 (*老板日常清单表：…，传递：无传 when nothing came in or closed today), only when that list has items; the group
-  line counts 01直接上级 only.
+  line counts 01直接上级 only. A tick box 「不写」 beside it on the form (owner,
+  2026-12-02; unticked at first, remembered on that PC) leaves the line out of
+  the journal only: kanban, counts and Excel stay.
 - **Import, more:** fixed lines worded a bit differently get a looser second read
   (separators/units may differ, number boxes take only numbers) and are written back in
   the template's words; if even that fails, the line is kept as typed (`S.raw`) until a
@@ -230,6 +239,41 @@ untrustworthy). What a download keeps, checked by `tests/test_export.py`:
 - Sheets the page doesn't fill (03, 须知, F sheets' pictures) go out byte for
   byte. Excel recalculates formulas on opening.
 
+## Files
+
+Plain HTML, CSS and JavaScript, loaded in a fixed order with no build step
+(owner, 2026-12-02: split out of one 2,800-line `index.html`). The scripts share
+one global scope: a function in one file can be used from another once the
+page has loaded. (The usual way is JavaScript modules joined by a bundler, a
+build step; plain scripts need nothing installed and open from the folder.)
+
+| File | What it holds |
+|---|---|
+| `index.html` | the layout: toolbar, tabs, dialogs, and the files below in loading order |
+| `style.css` | colours (light and dark) and the look of every tab |
+| `js/dates.js` | dates: MMDD, ISO weeks, the business year |
+| `js/sample.js` | the group's Word template: its example journal and 14 rules |
+| `js/journal.js` | 日志 tab: saved data, fixed lines, form, journal text, new day, import, toolbar |
+| `js/default-xlsx.js` | the built-in 日常清单 Excel (base64) |
+| `js/todo.js` | 日常清单 tab: codes, status rules, kanban, cards |
+| `js/xlsx.js` | 日常清单 Excel: zip, sheets, 01/02 rebuild, F sheets, import, never lose a task |
+| `js/eval.js` | 评估单 tab |
+| `js/start.js` | tabs, the Excel buttons, start-up (loaded last) |
+| `sizes.html`, `erp.html` | 尺码 and 旧ERP书签 tabs (`erp.html` is made by smol_system: never edit it here) |
+
+**Where a rule lives** (2026-12-02): the saved data has a version number
+(`S.v`). When its shape changes, raise `DATA_VERSION` in `js/journal.js` and
+add a step to `upgrade()`, which runs once when the page opens, after
+「从备份恢复」 and after 「导入现有日志」; drawing the page never changes the
+data's shape. A to-do task's record lines are read in one place,
+`readNotes()` in `js/todo.js`. The three ways to pick the year of an MMDD
+date are in `js/dates.js`, each named for its rule.
+
+**Releasing:** `index.html`, `style.css` and `js/` go live together. Change the
+`?v=` date on the `<link>` and every `<script>` tag in `index.html` at each
+release, so a browser never mixes new and old files (GitHub Pages lets browsers
+keep a file for 10 minutes). **Preview:** copy all of them into `preview/`.
+
 ## Tests
 
 **Run them before every release to live** (every push to `main`, which is
@@ -264,4 +308,4 @@ page fails the test. Only made-up data: never a colleague's real file here
 
 (The usual way for a JavaScript page is Node + npm with tests in JavaScript;
 these are in Python because the smol_system setup already has everything,
-and the page stays one file. `tests/browser.py` holds the shared helpers.)
+and the page needs no build step. `tests/browser.py` holds the shared helpers.)

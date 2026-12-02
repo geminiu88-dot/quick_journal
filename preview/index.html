@@ -2,86 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>日志 BC组</title>
-<link rel="stylesheet" href="style.css?v=20261202">
+<!-- The preview became the main page on 2026-11-17: old links land there. Same site, so the saved journal is the same. -->
+<meta http-equiv="refresh" content="0; url=../">
 </head>
-<body>
-<div class="bar">
-  <span class="tabs"><button id="tabJournal">日志</button><button id="tabTodo">日常清单</button><button id="tabEval">评估单</button><button id="tabErp">旧ERP书签</button><button id="tabSizes">尺码</button></span>
-  日期 <input type="date" id="day" autocomplete="off">
-  <span class="jonly"><button class="main" id="copy">复制日志</button>
-  <button id="week" title="周五：清空每周回顾的方框，日期和统计数字更新到今天">周五更新统计</button>
-  <button id="hist">以前的日志</button>
-  <button id="imp">导入现有日志</button>
-  <button id="sample">格式范本</button>
-  <button id="prevToggle">隐藏日志文字</button></span>
-  <span class="tonly"><button class="main" id="xlsxOut">下载Excel</button>
-  <label class="btn">导入Excel<input type="file" id="xlsxIn" accept=".xlsx" hidden></label></span>
-  <span class="eonly"><button class="main" id="evCopy">复制评估单</button> <button id="evTxt">下载txt</button>
-  <label class="btn">导入txt<input type="file" id="evIn" accept=".txt" multiple hidden></label></span>
-  <button id="export">备份到文件</button>
-  <label class="btn">从备份恢复<input type="file" id="import" accept=".json" hidden></label>
-  <span class="msg" id="msg"></span>
-  <button id="news" class="news" title="看这个页面最近改了什么">最近更新</button>
-</div>
-<main>
-  <div class="jgrid jonly">
-    <div id="form"></div>
-    <div class="prevwrap">
-      <div class="prevhead"><b>日志文字</b>（自动生成；行左边的 ＋ 可以加自己的行，按原样每天保留；按「复制日志」）<span id="badCount"></span></div>
-      <div class="doc" id="doc"></div>
-    </div>
-  </div>
-  <div id="todo" class="tonly"></div>
-  <!-- made by smol_system tools/erp_bookmarks/build_install.py; loaded when the tab opens -->
-  <div class="xonly"><iframe id="erpFrame" title="旧ERP书签"></iframe></div>
-  <div class="sonly"><iframe id="sizesFrame" title="尺码"></iframe></div>
-  <div class="jgrid eonly">
-    <div id="evForm"></div>
-    <div class="prevwrap">
-      <div class="prevhead"><b>评估单文字</b>（自动生成；按「复制评估单」或「下载txt」）</div>
-      <div class="doc" id="evDoc"></div>
-    </div>
-  </div>
-  <details class="jonly">
-    <summary>日志规则（参考，不复制进日志）</summary>
-    <pre id="rules"></pre>
-    <p class="legend">自动做的：日期码、工时总计、本周第几周、+/- 号（今天改过的事项是 +，其他是 -）、计划日期检查（不能是今天或过去）、
-      计划日期写 X 的事项第二天自动删除、各类登记数、客户数、每周回顾的日期和统计（按“周五更新统计”时记下）。</p>
-  </details>
-</main>
-<dialog id="histDlg">
-  <p><select id="histSel"></select> <button id="histClose">关闭</button></p>
-  <textarea id="histText" readonly></textarea>
-</dialog>
-<dialog id="newsDlg">
-  <p>最近的修改（来自 GitHub，点一行看细节）<button id="newsClose" style="float:right">关闭</button></p>
-  <div id="newsList"></div>
-  <p><a href="https://github.com/geminiu88-dot/quick_journal/commits/main" target="_blank" rel="noopener">在 GitHub 上看全部</a></p>
-</dialog>
-<dialog id="sampleDlg">
-  <p>日志格式范本（日志格式-BC组员-2251023）<button id="sampleClose" style="float:right">关闭</button></p>
-  <textarea id="sampleText" readonly></textarea>
-</dialog>
-<dialog id="impDlg">
-  <p>把现有的日志文字整篇粘贴进来（规则部分可以不要），按“检查”。</p>
-  <textarea id="impText"></textarea>
-  <p><button id="impCheck">检查</button> <button id="impDo" disabled>导入</button> <button id="impClose">关闭</button></p>
-  <div id="impClients"></div>
-  <div id="impCompare"></div>
-  <pre id="impResult" style="white-space:pre-wrap"></pre>
-</dialog>
-<div class="toast" id="toast"></div>
-
-<!-- the code, one file per area, loaded in this order (plain scripts, no build step: they share one global scope) -->
-<script src="js/dates.js?v=20261202"></script>
-<script src="js/sample.js?v=20261202"></script>
-<script src="js/journal.js?v=20261202"></script>
-<script src="js/default-xlsx.js?v=20261202"></script>
-<script src="js/todo.js?v=20261202"></script>
-<script src="js/xlsx.js?v=20261202"></script>
-<script src="js/eval.js?v=20261202"></script>
-<script src="js/start.js?v=20261202"></script>
-</body>
+<body><a href="../">日志在这里</a></body>
 </html>
