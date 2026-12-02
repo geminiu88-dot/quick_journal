@@ -22,6 +22,7 @@ const DAILY = [
   // wording from the owner (2026-11-26): "*老板日常清单表：1125当天接收0，当天完成0，未结6，传递：无传"
   Object.assign(["*老板日常清单表：", { d: 1 }, "当天接收", { c: "tdBIn" }, "，当天完成", { c: "tdBDone" }, "，未结", { c: "tdBOpen" }, "，传递：", { c: "tdBSent" }],
     { auto: true, show: () => hasBoss() && TD().items.some(x => sheetOf(x) === "indirect") }),
+  // the tick box 不写 on the form leaves it out of the journal only (owner, 2026-12-02; S.noBossLine, unticked at first)
   ["*接单/出货系统更新：", { d: 1 }, { f: "d2" }],
   ["*在手需下样还未下样款数：", { d: 1 }, { f: "d3" }],
   ["*客户投诉：", { d: 1 }, "/", { f: "d4n" }, "条, 知会QC/QA：", { f: "d4q" }, "条；阿文确认收到：", { f: "d4c" }, "条，今入持续关注区登记客诉：", { c: "newComplaints" }, "条"],
@@ -390,7 +391,7 @@ function genLines() {
   HOUR_LABELS.forEach((label, i) => { const es = S.entries.filter(e => e.cat === i), n = noteOf(es); add("@" + label + (sumOf(es) || "0h") + (n ? "（" + n + "）" : ""), "", false, "h:" + label); });
   add("@总计" + hoursTotal(), S.entries.length ? "" : "今日工时还没填", false, "h:total");
   sec = "daily"; add("▲每日回顾：", "", false, "daily:head");
-  DAILY.filter(sp => !sp.show || sp.show()).forEach(sp => { const r = specText(sp); add(r.t, r.bad, false, "d:" + sp[0]); });
+  DAILY.filter(sp => (!sp.show || sp.show()) && !(sp === DAILY[1] && S.noBossLine)).forEach(sp => { const r = specText(sp); add(r.t, r.bad, false, "d:" + sp[0]); });
   sec = "remind"; add("▲提醒：本周第" + isoWeek(DAY) + "周", "", false, "remind:head");
   items(S.remind, false);
   sec = "focus"; add("▲持续关注(客户工厂投诉/欠包装/测试未过/进度核对/船期预警/品质难点/会议/其他等跟踪)：", "", false, "focus:head");
@@ -838,7 +839,12 @@ function renderForm() {
 
   const daily = section("今天的数字", "每天早上会清空，灰色字是上次写的。"); daily.dataset.k = "daily:head";
   const auto = el("div", "fout"); auto.dataset.k = "d:" + DAILY[0][0]; auto.append("组内日常清单表（从日常清单自动来）→ ", calc(() => specText(DAILY[0]).t)); daily.append(auto);
-  if (DAILY[1].show()) { const b = el("div", "fout"); b.dataset.k = "d:" + DAILY[1][0]; b.append("大老板的清单（从日常清单自动来）→ ", calc(() => specText(DAILY[1]).t)); daily.append(b); }
+  if (DAILY[1].show()) {
+    const b = el("div", "fout"); b.dataset.k = "d:" + DAILY[1][0]; b.append("大老板的清单（从日常清单自动来）→ ", calc(() => specText(DAILY[1]).t));
+    const lab = el("label", "bossline"), cb = el("input"); cb.type = "checkbox"; cb.id = "bossLine"; cb.checked = !!S.noBossLine;
+    cb.addEventListener("change", () => { if (cb.checked) S.noBossLine = true; else delete S.noBossLine; save(); refresh(); });
+    lab.append(cb, "不写"); b.append(lab); daily.append(b);
+  }
   DAILY.slice(1).filter(sp => !sp.auto).forEach(sp => specFields(daily, sp));
 
   itemList(keyed("focus:head", section("持续关注", "客诉、欠包装、测试未过、进度核对、船期预警、品质、会议等要跟踪的事。每条都要有计划日期（晚于今天）；今天改过的自动变 +。每条下面：入日志日期 → 计划日期。")), S.focus, true);

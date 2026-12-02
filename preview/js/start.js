@@ -27,7 +27,7 @@ document.getElementById("xlsxIn").addEventListener("change", async e => {
     // the imported file's name without its date part becomes the file name
     const m = f.name.replace(/\.xlsx$/i, "").match(/^(.*?)-\d{6,8}(-\d+)?$/); if (m) td.fileBase = m[1];
     IMAGES = null; openFolds = {};
-    save(); renderTodo(); refresh(); toast("已导入 " + r.items.length + " 条");
+    save(); renderTodo(); render(); refresh(); toast("已导入 " + r.items.length + " 条");   // render: the form shows the boss line
   } catch (err) { toast("读不了这个文件：" + err.message); }
 });
 

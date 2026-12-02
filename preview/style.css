@@ -129,6 +129,8 @@ body:not([data-tab="sizes"]) .sonly { display: none !important; }
 .field textarea, .icard textarea { width: 100%; resize: none; overflow: hidden; background: var(--edit); line-height: 1.5; }
 .fsec button { cursor: pointer; }
 .fout { font-size: 12px; color: var(--muted); margin: 2px 0 8px; word-break: break-all; }
+.bossline { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; white-space: nowrap; }
+.bossline input { margin: 0; }
 .fgroup { border-left: 3px solid var(--border); padding-left: 10px; margin-bottom: 10px; }
 .wgroup { margin-top: 10px; } .wtitle { font-weight: bold; font-size: 14px; }
 .icard { border: 1px solid var(--border); border-left: 4px solid var(--edit-line); border-radius: 4px; padding: 6px 8px; margin: 6px 0; }

@@ -74,6 +74,23 @@ def test_boss_list_has_its_own_line():
     j.done()
 
 
+def test_boss_line_can_be_left_out_of_the_journal():
+    boss = lambda j: next((l for l in j.text() if l.startswith("*老板日常清单表：")), "")
+    j = Journal("2026-11-27")
+    tasks(j, ("1127-01", "1127已查收1201", "2026-11-27", {"sheet": "indirect"}))
+    j.set("")                                               # redraw the form, as after reading the Excel
+    assert boss(j)
+    j.pg.check("#bossLine")
+    assert not boss(j)
+    assert any(l.startswith("*组内日常清单表：") for l in j.text())
+    assert j.js('todoCount("tdBOpen")') == 1               # the 日常清单 tab still counts them
+    j.open("2026-11-27")                                    # remembered after a reload
+    assert j.pg.is_checked("#bossLine") and not boss(j)
+    j.pg.uncheck("#bossLine")
+    assert boss(j).startswith("*老板日常清单表：1127当天接收1")
+    j.done()
+
+
 def download(j):
     """Press 下载Excel and open the file."""
     with j.pg.expect_download() as d:
