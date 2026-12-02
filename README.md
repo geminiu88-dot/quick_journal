@@ -23,7 +23,7 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   (owner, 2026-12-01: `+` = the item's line is not, word for word, in the last
   journal saved before the journal's day (「以前的日志」); `-` = it is. A change
   typed back gives `-` again; no earlier journal = `-`; a line the page rewrites
-  itself, like a new week number, also gets `+`), plan dates checked (must be after today), items
+  itself, like a new week number, also gets `+`; clicking an item's `+`/`-` turns it round for that day only, 2026-12-02), plan dates checked (must be after today), items
   ended with `X` disappear the next day, 登记 counts per category, client counts.
 - **Date box (日期):** a day picked by hand stays picked in that tab, also after a
   reload, and the box is yellow while it isn't today; pick today to go back. A

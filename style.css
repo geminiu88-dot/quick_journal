@@ -205,6 +205,7 @@ button.x:hover, .fsec button.x:hover { background: var(--bad-line); color: #fff;
 .pline { position: relative; } .pline > .irow:first-child { padding-right: 24px; }
 .sign { flex: none; width: 1.5em; text-align: center; font-weight: bold; border-radius: 4px; background: var(--calc); cursor: help; }
 .sign[data-s="+"] { background: var(--ok); color: #fff; }
+.sign:not([data-s="X"]) { cursor: pointer; } .sign.flip { outline: 2px dashed var(--ink); outline-offset: 1px; }
 .arrow { color: var(--muted); }
 .hrow .hc { width: 7.5em; flex: none; } .hrow .hn { width: 4.2em; flex: none; } .hrow .hs { width: 7em; flex: none; }
 .hrow.hcap { font-size: 12px; color: var(--muted); margin-bottom: 0; } .hrow.hcap span { padding-left: 2px; } .hrow.hcap .grow { flex: 1; } .hrow.hcap .hx { width: 22px; flex: none; }

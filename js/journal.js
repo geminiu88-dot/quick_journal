@@ -165,6 +165,8 @@ function itemBody(x, withCat) {
   return x.start + (x.start && /^[A-Za-z0-9]/.test(body) ? " " : "") + body + x.plan;
 }
 function changedToday(x, withCat) { const prev = lastJournalLines(); return !!prev && !prev.has(itemBody(x, withCat)); }
+// clicking the +/- turns it round for the journal's day only (x.flip = that day; owner, 2026-12-02); the next day the rule above again
+function itemSign(x, withCat) { return changedToday(x, withCat) !== (x.flip === today()) ? "+" : "-"; }
 function it(start, cat, text, plan) { return { start, cat, text, plan, closed: "" }; }
 function planOk(x) {
   if (x.plan === "X") return true;
@@ -343,7 +345,7 @@ function qtyText(c, l) {
 // ---------- the journal text: one {t, bad} per line; bad = why the line still needs work ----------
 const LINE1 = "--------------------------------------------------------------------------------------";
 const LINE2 = "-----------------------------------------------------";
-function itemText(x, withCat) { return (changedToday(x, withCat) ? "+" : "-") + itemBody(x, withCat); }
+function itemText(x, withCat) { return itemSign(x, withCat) + itemBody(x, withCat); }
 function itemBad(x) { return !x.text.trim() ? "事项没写内容" : planOk(x) ? "" : "计划日期要晚于今天"; }
 // C1 clients are counted by 简称: "ABC1/ABCB前" is 2, and the same 简称 on two blocks counts once
 function c1Count() { return new Set(S.clients.flatMap(c => c.name.split(/[\/／]/).map(n => n.replace(/[:：]$/, "").trim()).filter(Boolean))).size; }
@@ -625,10 +627,12 @@ function itemCard(list, x, withCat) {
   // the sign this item gets in the journal: + changed today, - not, X finished
   const sign = el("span", "sign");
   refreshers.push(() => {
-    const s = x.plan === "X" ? "X" : changedToday(x, withCat) ? "+" : "-";
-    sign.textContent = s; sign.dataset.s = s;
-    sign.title = s === "X" ? "已结束，明天从日志删除" : s === "+" ? "和上一份日志不一样，日志里是 +" : "和上一份日志一样，日志里是 -";
+    const s = x.plan === "X" ? "X" : itemSign(x, withCat), flipped = s !== "X" && x.flip === today();
+    sign.textContent = s; sign.dataset.s = s; sign.classList.toggle("flip", flipped);
+    sign.title = s === "X" ? "已结束，明天从日志删除" : flipped ? "今天手动改成 " + s + "，再点一下改回" :
+      (s === "+" ? "和上一份日志不一样，日志里是 +" : "和上一份日志一样，日志里是 -") + "；点一下反过来（只限今天）";
   });
+  sign.addEventListener("click", () => { if (x.plan === "X") return; x.flip = x.flip === today() ? "" : today(); changed(); });
   top.prepend(sign); top.append(text);
   const bottom = el("div", "irow small");
   const start = el("input", "short"); start.value = x.start; start.placeholder = "入日志"; start.title = "入日志的日期（MMDD），或 W43 这样的周数";

@@ -50,6 +50,19 @@ def test_plus_when_the_line_differs_from_the_last_journal():
     j.done()
 
 
+def test_clicking_the_sign_turns_it_round_for_that_day_only():
+    # owner, 2026-12-02: click + or - to get the other sign; only for that day
+    j = Journal("2026-11-26")
+    j.set(f"S.archive['2026-11-25'] = '-1120品质：鞋底开胶1203'; const it = {ITEM}; S.focus = [it('1120', '品质', '鞋底开胶', '1203')]")
+    j.pg.click("#tabJournal")
+    j.pg.click(".icard .sign")
+    assert "+1120品质：鞋底开胶1203" in j.text()
+    j.set("S.entries = [{cat: 0, text: '回邮件', min: 30, sign: ''}]")    # hours: 11-26 is kept
+    j.open("2026-11-27")
+    assert "-1120品质：鞋底开胶1203" in j.text()                         # next day: the rule again
+    j.done()
+
+
 def test_earlier_day_compares_with_the_journal_before_it():
     j = Journal("2026-12-01")
     j.set("S.archive['2026-11-25'] = '-1120品质：鞋底开胶1203'; S.archive['2026-11-27'] = '+1120品质：鞋底开胶，1127已换料1203';"
