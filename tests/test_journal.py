@@ -125,8 +125,8 @@ def test_new_week_moves_w_reminders():
 def test_c1_count_by_short_name():
     # ABC1/ABCB on one block = 2 clients; the same 简称 on another block counts once
     j = Journal("2026-11-27")
-    j.set("S.clients = [{name: 'ABC1/ABCB', role: '前', lines: [{product: '鞋1', items: []}]},"
-          " {name: 'ABC1', role: '后', lines: [{product: '鞋2', items: []}]}]")
+    j.set("S.clients = [{name: 'ABC1/ABCB', role: '前', lines: [{product: '鞋1', orders: {}, items: []}]},"
+          " {name: 'ABC1', role: '后', lines: [{product: '鞋2', orders: {}, items: []}]}]")
     assert "●C1有单老客：2客" in j.text()
     j.done()
 
@@ -142,6 +142,27 @@ def test_import_reads_back_what_the_page_wrote():
     assert r["missed"] == [], r["missed"]
     diff = [(a, b) for a, b in zip(r["before"], r["after"]) if a != b]
     assert not diff and len(r["before"]) == len(r["after"]), diff[:3]
+    j.done()
+
+
+def test_empty_box_leaves_out_its_clause():
+    # an empty box: its clause is not written and nothing is red; import reads the shorter line back
+    j = Journal("2026-11-27")
+    j.set("S.f.w8a = '2'; S.f.w8b = ''; S.f.d4n = ''; S.f.d4q = '1'; S.f.d4c = ''")
+    t = j.text()
+    assert "*进度核对/船期预警：1127进度核对2；持续关注区登记：进度核对" in "".join(t), [x for x in t if "进度核对/" in x]
+    line = next(x for x in t if x.startswith("*客户投诉"))
+    assert line.startswith("*客户投诉：1127,知会QC/QA：1条，今入持续关注区登记客诉："), line
+    assert j.js("genLines().filter(l => l.t.startsWith('*客户投诉') || l.t.startsWith('*进度核对')).every(l => !l.bad)")
+    f = j.js("() => parseJournal(journalText()).s.f")
+    assert (f["w8a"], f["w8b"], f["d4n"], f["d4q"], f["d4c"]) == ("2", "", "", "1", ""), f
+    j.done()
+
+
+def test_client_role_is_a_plain_text_box():
+    j = Journal("2026-11-27")
+    assert j.js("[...document.querySelectorAll('input[list]')].length") == 0
+    assert "不写数量" not in j.js("document.body.innerText")
     j.done()
 
 
@@ -184,6 +205,35 @@ def test_backup_and_restore():
     j.done(), k.done()
 
 
+def test_data_saved_by_an_older_page_is_brought_up_to_date():
+    # 2026-12-02: data saved before the version number gets its fixes once, at load (upgrade), not on every redraw
+    labels = ["邮件回复", "立项开发", "搜款推客", "其他开发", "定单相关", "单据", "整样", "其他事务"]
+    old = {"hours": [{"label": l, "h": "1h" if i == 0 else "", "note": "回邮件" if i == 0 else ""} for i, l in enumerate(labels)],
+           "f": {}, "weekDate": "2026-11-20", "remind": [], "c1none": [], "c2": [], "archive": {}, "prev": None,
+           "lastDay": "2026-11-27", "cur": "2026-11-27",
+           "focus": [{"start": "1120", "cat": "品质", "text": "鞋底开胶", "plan": "1203", "closed": "", "edited": "2026-11-20"}],
+           "clients": [{"name": "ABC1", "role": "前", "lines": [{"product": "鞋1", "qty": "226单5000双，估4000双", "items": []}]}],
+           "todo": {"items": [], "sends": [], "openLog": {"2026-11-20": 3}}}
+    j = Journal("2026-11-27", state=old)
+    t = j.text()
+    assert t[0] == "@邮件回复1h（回邮件）", t[0]
+    assert "226单5000双，估4000双" in t
+    assert j.js("[S.v, 'hours' in S, 'edited' in S.focus[0], 'openLog' in S.todo, 'qty' in S.clients[0].lines[0], S.todo.fileBase]") == \
+        [1, False, False, False, False, "日常清单-B01组-姓名"]
+    j.done()
+
+
+def test_looking_at_a_later_day_keeps_todays_x_lines():
+    # items closed with X today stay in today's journal, also after picking tomorrow in the date box and coming back
+    j = Journal("2026-11-27")
+    j.set(f"const it = {ITEM}; S.focus = [it('1120', '品质', '做完了', 'X', today())]")
+    j.js("() => { DAY = fromIso('2026-11-28'); markPicked(); render(); }")
+    assert not any("做完了" in l for l in j.text())        # tomorrow: gone from the journal
+    j.js("() => { DAY = fromIso('2026-11-27'); markPicked(); render(); }")
+    assert any(l.endswith("1120品质：做完了X") for l in j.text())
+    j.done()
+
+
 def test_date_box_always_shows_the_pages_day():
     # a sleeping tab comes back with its old date box value restored by the browser (2026-11-30 bug)
     j = Journal("2026-11-30")
@@ -207,7 +257,7 @@ def test_picked_day_survives_reload_and_is_yellow():
 
 def test_number_box_shows_its_whole_hint():
     j = Journal("2026-11-27")
-    j.set("S.prev = { f: { w8a: '不知，E组没给数据' }, hours: [] }; S.f.w8a = ''")
+    j.set("S.prev = { f: { w8a: '不知，E组没给数据' } }; S.f.w8a = ''")
     # the hint's width in the box's font must fit inside the box
     w = j.pg.eval_on_selector_all(".field.short input", """bs => bs.filter(b => !b.value).map(b => { const s = document.createElement('span'), cs = getComputedStyle(b);
         s.style.font = cs.font; s.style.position = 'absolute'; s.style.whiteSpace = 'pre'; s.textContent = b.placeholder; document.body.append(s);

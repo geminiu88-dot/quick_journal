@@ -34,6 +34,17 @@ def test_status_ok_and_g():
     j.done()
 
 
+def test_plan_date_also_on_a_line_without_its_date():
+    # 须知 5: the last line ends with the plan date; the card's plan box and the red check read it the same way
+    j = Journal("2026-11-27")
+    tasks(j, ("1124A-01", "1124已查收\n等回复1130", "2026-11-24"))
+    assert j.js("x => [readNotes(TD().items[0]).plan, iso(planDate(TD().items[0]))]") == ["1130", "2026-11-30"]
+    j.pg.click("#tabTodo")
+    assert j.pg.input_value(".cardbtns input.short") == "1130"
+    assert not any("计划日期" in p for p in j.js("problems(TD().items[0])"))
+    j.done()
+
+
 def test_journal_line_counts():
     j = Journal("2026-11-27")      # Friday
     tasks(j, ("1127A-01", "1127已查收1201", "2026-11-27"),            # came in today
