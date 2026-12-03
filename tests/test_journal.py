@@ -86,10 +86,15 @@ def test_x_item_shown_on_its_day_then_gone():
 
 def test_plan_date_must_be_after_today():
     j = Journal("2026-11-27")
-    j.set(f"const it = {ITEM}; S.focus = [it('1120', '', '今天到期', '1127'), it('1120', '', '明天', '1128')]")
+    j.set(f"const it = {ITEM}; S.focus = [it('1120', '', '今天到期', '1127'), it('1120', '', '明天', '1128'),"
+          " it('1120', '', '假日期', '0230'), it('1120', '', '十一月没有31号', '1131')]")
     bad = dict(j.js("genLines().filter(l => l.sec === 'focus').map(l => [l.t, l.bad])"))
     assert bad["-1120今天到期1127"] == "计划日期要晚于今天"
     assert bad["-1120明天1128"] == ""
+    assert bad["-1120假日期0230"] == "计划日期要晚于今天"
+    assert bad["-1120十一月没有31号1131"] == "计划日期要晚于今天"
+    assert j.js("iso(nearestDay('0229', fromIso('2027-12-01')))") == "2028-02-29"
+    assert j.js("nearestDay('0229', fromIso('2026-01-15'))") is None
     j.done()
 
 

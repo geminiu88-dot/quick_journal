@@ -174,7 +174,7 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   each one's version date. `erp.html` is made by smol_system's
   `tools/erp_bookmarks/build_install.py ../quick_journal`: never edit it
   here. This repo is public: no ERP address, client data or names in it.
-- Not done yet: business-year rollover on 31 Oct (rule 10), other teams' formats.
+- Not done yet: other teams' formats.
 
 ## 日常清单 Excel
 

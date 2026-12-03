@@ -11,6 +11,7 @@ like double-clicking index.html: no server, no internet.
 """
 import json
 import os
+import shutil
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -25,12 +26,19 @@ def browser():
     """One Chrome for the whole run (starting it is the slow part)."""
     global _pw, _browser
     if _browser is None:
+        local_browsers = ROOT / ".venv" / "pw-browsers"
+        if local_browsers.is_dir() and "PLAYWRIGHT_BROWSERS_PATH" not in os.environ:
+            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(local_browsers)
         _pw = sync_playwright().start()
         try:
             _browser = _pw.chromium.launch()
         except Exception:
-            # Claude's cloud sessions have Chrome in another place
-            _browser = _pw.chromium.launch(executable_path=os.environ.get("CHROME", "/opt/pw-browsers/chromium"))
+            # Fallback when Playwright's bundled Chromium isn't installed locally
+            chrome = os.environ.get("CHROME") or next(
+                (found for name in ("chromium", "chromium-browser", "google-chrome") if (found := shutil.which(name))),
+                "/opt/pw-browsers/chromium",
+            )
+            _browser = _pw.chromium.launch(executable_path=chrome)
     return _browser
 
 

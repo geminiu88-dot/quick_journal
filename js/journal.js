@@ -858,7 +858,7 @@ function renderForm() {
   itemList(keyed("remind:head", section("提醒", "如 W43 周一传未完日常清单表；新的一周第一天会自动换成新的周数。")), S.remind, false);
 
   const wk = el("details", "fsec"); wk.open = DAY.getDay() === 5; wk.dataset.k = "weekly:head";
-  const sum = el("summary"); sum.append(el("b", "", "每周回顾"), "　上次更新 ", calc(() => mmdd(fromIso(S.weekDate))), "，每周五自动清空重写");
+  const sum = el("summary"); sum.append(el("b", "", "每周回顾"), "　上次更新 ", calc(() => mmdd(fromIso(S.weekDate))), "，周五按上方「周五更新统计」更新");
   wk.append(sum); form.append(wk);
   WEEKLY.forEach(sp => { const g = el("div", "wgroup"); g.append(el("div", "wtitle", sp[0].replace(/^\*|：$/g, ""))); specFields(g, sp); wk.append(g); });
 
@@ -1100,7 +1100,7 @@ document.getElementById("news").addEventListener("click", async () => {
     if (!r.ok) throw new Error(r.status);
     const list = await r.json(); newsList.textContent = "";
     for (const c of list) {
-      const msg = c.commit.message.replace(/\n*(Co-Authored-By|Claude-Session):.*$/gim, "").trim();
+      const msg = c.commit.message.replace(/\n*(Co-Authored-By|[A-Za-z0-9-]+-Session):.*$/gim, "").trim();
       const [head, ...rest] = msg.split("\n"), body = rest.join("\n").trim();
       const d = new Date(c.commit.author.date), when = (d.getMonth() + 1) + "/" + d.getDate();
       const box = el("details"), sum = el("summary");

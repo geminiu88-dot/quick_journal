@@ -158,3 +158,19 @@ def test_download_warns_when_a_task_is_missing():
     warn = [m for m in j.dialogs if "任务数对不上" in m]
     assert warn and "清单里有 6 条，应该有 7 条" in warn[0], j.dialogs
     j.done()
+
+
+def test_download_does_not_mutate_edited_flag():
+    # exporting on a later day writes 先前已传 = 1 / hidden for previously closed rows without mutating x.edited in memory
+    j = imported(day="2026-11-27")
+    # 1102A-01 is closed on 2026-11-05 with sent = 0 in the fixture (or mark it sent = 0 to trigger the flip)
+    j.js("() => { const x = TD().items.find(i => i.code === '1102A-01'); x.sent = 0; x.edited = false; }")
+    with j.pg.expect_download() as d:
+        j.js("downloadXlsx()")
+    path = os.path.join(TMP, "no-mutate.xlsx")
+    d.value.save_as(path)
+    assert j.js("!TD().items.find(i => i.code === '1102A-01').edited")
+    ws = openpyxl.load_workbook(path)["01日常清单-直接上级"]
+    r = row_of(ws, "1102A-01")
+    assert ws.cell(r, 5).value == 1 and ws.row_dimensions[r].hidden
+    j.done()

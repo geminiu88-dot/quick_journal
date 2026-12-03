@@ -23,10 +23,11 @@ function nearestDay(s, ref) {
   if (!/^\d{4}$/.test(s)) return null;
   const m = +s.slice(0, 2), d = +s.slice(2);
   if (m < 1 || m > 12 || d < 1 || d > 31) return null;
-  let t = new Date(ref.getFullYear(), m - 1, d);
-  if (t - ref > 182 * 864e5) t = new Date(ref.getFullYear() - 1, m - 1, d);
-  if (ref - t > 182 * 864e5) t = new Date(ref.getFullYear() + 1, m - 1, d);
-  return t;
+  let y = ref.getFullYear(), t = new Date(y, m - 1, d);
+  if (t - ref > 182 * 864e5) y--;
+  else if (ref - t > 182 * 864e5) y++;
+  t = new Date(y, m - 1, d);
+  return t.getMonth() === m - 1 && t.getDate() === d ? t : null;
 }
 
 function dayOnOrBefore(md, ref) {
@@ -37,9 +38,12 @@ function dayOnOrBefore(md, ref) {
   return d;
 }
 function dayOnOrAfter(md, ref = DAY) {
-  const d = new Date(ref.getFullYear(), +md.slice(0, 2) - 1, +md.slice(2));
-  if (isNaN(d) || d.getMonth() !== +md.slice(0, 2) - 1) return null;
-  return d < ref ? new Date(ref.getFullYear() + 1, +md.slice(0, 2) - 1, +md.slice(2)) : d;
+  if (!/^\d{4}$/.test(md)) return null;
+  ref ||= DAY;
+  const m = +md.slice(0, 2) - 1, day = +md.slice(2);
+  const d = new Date(ref.getFullYear(), m, day);
+  if (d.getMonth() !== m || d.getDate() !== day) return null;
+  return d < ref ? new Date(ref.getFullYear() + 1, m, day) : d;
 }
 
 const y2 = y => "2" + String(y % 100).padStart(2, "0");                              // 2024 -> "224"

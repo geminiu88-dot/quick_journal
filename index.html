@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>日志 BC组</title>
-<link rel="stylesheet" href="style.css?v=20261202c">
+<link rel="stylesheet" href="style.css?v=20261204">
 </head>
 <body>
 <div class="bar">
@@ -47,7 +47,7 @@
   <details class="jonly">
     <summary>日志规则（参考，不复制进日志）</summary>
     <pre id="rules"></pre>
-    <p class="legend">自动做的：日期码、工时总计、本周第几周、+/- 号（今天改过的事项是 +，其他是 -）、计划日期检查（不能是今天或过去）、
+    <p class="legend">自动做的：日期码、工时总计、本周第几周、+/- 号（和上一份日志不一样的事项是 +，一样的是 -）、计划日期检查（不能是今天或过去）、
       计划日期写 X 的事项第二天自动删除、各类登记数、客户数、每周回顾的日期和统计（按“周五更新统计”时记下）。</p>
   </details>
 </main>
@@ -75,13 +75,13 @@
 <div class="toast" id="toast"></div>
 
 <!-- the code, one file per area, loaded in this order (plain scripts, no build step: they share one global scope) -->
-<script src="js/dates.js?v=20261202c"></script>
-<script src="js/sample.js?v=20261202c"></script>
-<script src="js/journal.js?v=20261202c"></script>
-<script src="js/default-xlsx.js?v=20261202c"></script>
-<script src="js/todo.js?v=20261202c"></script>
-<script src="js/xlsx.js?v=20261202c"></script>
-<script src="js/eval.js?v=20261202c"></script>
-<script src="js/start.js?v=20261202c"></script>
+<script src="js/dates.js?v=20261204"></script>
+<script src="js/sample.js?v=20261204"></script>
+<script src="js/journal.js?v=20261204"></script>
+<script src="js/default-xlsx.js?v=20261204"></script>
+<script src="js/todo.js?v=20261204"></script>
+<script src="js/xlsx.js?v=20261204"></script>
+<script src="js/eval.js?v=20261204"></script>
+<script src="js/start.js?v=20261204"></script>
 </body>
 </html>

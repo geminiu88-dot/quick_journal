@@ -184,3 +184,46 @@ def test_sent_follows_the_journals_day():
     j.pg.fill("#day", "2026-11-27")
     assert j.js("sentOn(TD().items[0])") is False
     j.done()
+
+
+def test_closing_codeless_f_sheet_task_does_not_crash():
+    # F-sheet tasks have no boss code (codeDate returns null): closing with X must still set xDate cleanly
+    j = Journal("2026-11-27")
+    j.js("TD().fsheets = [{ name: 'F1模具周1周4', cols: { desc: 1, st: 2, xd: 3, sent: 4, notes: 5 } }]")
+    tasks(j, ("", "1124已查收1201", "2026-11-24", {"sheet": "F1模具周1周4"}))
+    j.pg.click("#tabTodo")
+    j.pg.click(".cardbtns button:has-text('收官 X')")
+    assert j.js("[status(TD().items[0]), TD().items[0].xDate]") == ["OK", "2026-11-27"]
+    j.done()
+
+
+def test_plan_box_does_not_overwrite_trailing_numbers():
+    # trailing quantities/years like 5000 or 10110 are not plan dates and must not be eaten by the plan box or 收官 X
+    j = Journal("2026-11-27")
+    tasks(j, ("1127A-01", "1127工厂下单5000", "2026-11-27"),
+             ("1127A-02", "1127确认10110", "2026-11-27"))
+    assert j.js("TD().items.map(x => readNotes(x).plan)") == ["", ""]
+    j.pg.click("#tabTodo")
+    plan_box = j.pg.locator(".card").nth(0).locator(".cardbtns input.short")
+    plan_box.fill("1205")
+    assert j.js("TD().items[0].notes") == "1127工厂下单5000 1205"
+    plan_box.fill("1210")
+    assert j.js("TD().items[0].notes") == "1127工厂下单5000 1210"
+    # 收官 X on a line ending in a non-date 4-digit number keeps that number
+    j.js("TD().items[0].notes = '1127工厂下单5000'; renderTodo()")
+    j.pg.locator(".card").nth(0).locator(".cardbtns button:has-text('收官 X')").click()
+    assert j.js("TD().items[0].notes") == "1127工厂下单5000。X"
+    j.done()
+
+
+def test_reopening_sent_task_clears_sent():
+    # reopening a previously closed+sent task clears x.sent so it isn't hidden on export
+    j = Journal("2026-11-27")
+    tasks(j, ("1120A-01", "1120已查收\n1122已完成X", "2026-11-20", {"sent": 1, "xDate": "2026-11-22"}))
+    assert j.js("sentOn(TD().items[0])") is True
+    j.pg.click("#tabTodo")
+    j.pg.click("details.fold summary")
+    notes = j.pg.locator("details.fold textarea.notes").first
+    notes.fill("1120已查收\n1122已完成X\n1127客户要改1205")
+    assert j.js("[status(TD().items[0]), TD().items[0].sent, sentOn(TD().items[0])]") == ["G", 0, False]
+    j.done()

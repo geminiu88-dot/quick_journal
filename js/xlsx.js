@@ -142,6 +142,8 @@ function growRefs(B, sheet, d, last) {
   const af = d.getElementsByTagName("autoFilter")[0];
   if (af && last > end(af.getAttribute("ref"))) { const ref = af.getAttribute("ref").replace(/\d+$/, last); af.setAttribute("ref", ref); setFilterName(B, sheet, ref); }
 }
+// 须知 6: rewrite a row when edited here, or when 先前已传 flips to 1 on a later day (without mutating x.edited)
+const needsWrite = x => !!x.edited || (sentOn(x) && !x.sent);
 // cols: column number of each field; items: this sheet's items in order
 function fillInPlace(B, sheet, items, cols) {
   const d = xml(B.text(sheet.file)), sd = d.getElementsByTagName("sheetData")[0], rows = rowMap(sd), w = colWidths(d);
@@ -149,7 +151,7 @@ function fillInPlace(B, sheet, items, cols) {
   const sample = rows.get(last) || rows.get(1);
   items.forEach(x => {
     let row = x.srcRow && rows.get(x.srcRow);
-    if (row && !x.edited) return;
+    if (row && !needsWrite(x)) return;
     changed = true;
     if (!row) { row = newRow(d, sd, ++last, sample); appended = last; }
     const r = row.getAttribute("r"), put = (k, kind, v) => { if (cols[k]) setCell(d, row, colName(cols[k]) + r, kind, v); };
@@ -223,7 +225,7 @@ function rebuildList(B, key, items, srcs, base) {
     const row = d.createElementNS(NS, "row"); row.setAttribute("r", r);
     const look = old || sample;
     ROW_ATTRS.forEach(a => { if (look && look !== header && look.getAttribute(a) != null && (a !== "hidden" || old)) row.setAttribute(a, look.getAttribute(a)); });
-    if (old && !x.edited) {
+    if (old && !needsWrite(x)) {
       // unchanged: the row's cells exactly as they were, only renumbered
       [...old.getElementsByTagName("c")].forEach(c => {
         const e = d.importNode(c, true), col = colNum(c.getAttribute("r")); e.setAttribute("r", colName(col) + r); row.append(e); lastCol = Math.max(lastCol, col);
@@ -534,8 +536,6 @@ async function storeTemplate(u8) {
 async function buildXlsx() {
   followClock();
   const td = TD();
-  // 须知 6: 先前已传 = 1 (row hidden) for an item closed before the day (sentOn); a row that gets it new is rewritten
-  td.items.forEach(x => { if (sentOn(x) && !x.sent) x.edited = true; });
   const bytes = await templateBytes();
   if (!bytes) throw new Error("找不到导入时存下的Excel，请再导入一次你最新的Excel");
   const B = book(await unzip(bytes.buffer));

@@ -194,6 +194,7 @@ details.unread { background: none; border: 0; padding: 0; margin-top: 12px; } .u
   background: var(--edit); color: var(--ink); resize: none; overflow: hidden; }
 .cardbtns { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 4px; }   /* no room: the red note goes below */
 .cardbtns button { white-space: nowrap; font: inherit; font-size: 13px; padding: 1px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--paper); color: var(--ink); cursor: pointer; }
+.cardbtns input { font: inherit; font-size: 13px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--edit); color: var(--ink); }
 .prob { color: var(--bad-line); font-size: 13px; }
 /* removing something = a small cross in its top right corner */
 button.x, .fsec button.x { position: absolute; top: 3px; right: 3px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px;
