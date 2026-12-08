@@ -170,10 +170,11 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   UTF-8, lines found by number); 「下一轮」 starts the next round with 9） =
   this round's 11） and 12） 初定 copied. 「下载txt」 = UTF-8 with BOM, CRLF.
 - **旧ERP书签 tab**: shows `erp.html`, the install page of the old-ERP
-  bookmarks 复制本页 / 粘贴表单 / 填今天 (drag onto the bookmarks bar), with
-  each one's version date. `erp.html` is made by smol_system's
-  `tools/erp_bookmarks/build_install.py ../quick_journal`: never edit it
-  here. This repo is public: no ERP address, client data or names in it.
+  bookmarks 复制本页 / 粘贴表单 / 填今天 / 🔍 (drag onto the bookmarks bar),
+  with each one's version date. Since 2026-12-08 `erp.html` loads
+  `erp/erp_*.js` directly and builds the `javascript:` links on page load
+  (no build step or `smol_system` dependency). This repo is public: no ERP
+  address, client data or names in it.
 - Not done yet: other teams' formats.
 
 ## 日常清单 Excel
@@ -259,7 +260,7 @@ build step; plain scripts need nothing installed and open from the folder.)
 | `js/xlsx.js` | 日常清单 Excel: zip, sheets, 01/02 rebuild, F sheets, import, never lose a task |
 | `js/eval.js` | 评估单 tab |
 | `js/start.js` | tabs, the Excel buttons, start-up (loaded last) |
-| `sizes.html`, `erp.html` | 尺码 and 旧ERP书签 tabs (`erp.html` is made by smol_system: never edit it here) |
+| `sizes.html`, `erp.html`, `erp/` | 尺码 and 旧ERP书签 tabs (`erp.html` builds bookmarklet links from `erp/erp_*.js` on load) |
 
 **Where a rule lives** (2026-12-02): the saved data has a version number
 (`S.v`). When its shape changes, raise `DATA_VERSION` in `js/journal.js` and

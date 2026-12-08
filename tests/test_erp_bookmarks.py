@@ -1,41 +1,30 @@
 """Playwright tests for the old-ERP bookmarklets in erp.html (复制本页 / 粘贴表单)."""
-from html.parser import HTMLParser
 import json
+import re
 from urllib.parse import unquote
 
 import browser
 
 
-class _BookmarkParser(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self._href = None
-        self._text = []
-        self.links = {}
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "a":
-            d = dict(attrs)
-            if "bm" in d.get("class", "").split():
-                self._href = d.get("href", "")
-                self._text = []
-
-    def handle_data(self, data):
-        if self._href is not None:
-            self._text.append(data)
-
-    def handle_endtag(self, tag):
-        if tag == "a" and self._href is not None:
-            label = "".join(self._text).strip()
-            if self._href.startswith("javascript:"):
-                self.links[label] = unquote(self._href[len("javascript:"):])
-            self._href = None
-
-
 def _load_bookmarks():
-    p = _BookmarkParser()
-    p.feed((browser.PAGES / "erp.html").read_text(encoding="utf-8"))
-    return p.links
+    j = browser.Journal("2026-12-08", page="erp.html")
+    items = j.js("""() => [...document.querySelectorAll('.bms > div')].map(div => {
+        const a = div.querySelector('a.bm');
+        const span = div.querySelector('span');
+        return {
+            label: a.textContent.trim(),
+            href: a.getAttribute('href') || '',
+            ver: span ? span.textContent.trim() : '',
+        };
+    })""")
+    j.done()
+    assert len(items) == 4, items
+    links = {}
+    for item in items:
+        assert item["href"].startswith("javascript:"), item
+        assert re.fullmatch(r"版本 \d{4}-\d{2}-\d{2}", item["ver"]), item
+        links[item["label"]] = unquote(item["href"][len("javascript:"):])
+    return links
 
 
 FORM_HTML = """<!doctype html><meta charset="utf-8"><title>Test ERP</title>
