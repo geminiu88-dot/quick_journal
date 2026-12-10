@@ -26,6 +26,7 @@ body { margin: 0; background: var(--bg); color: var(--ink);
   border-radius: 6px; background: var(--paper); color: var(--ink); cursor: pointer; }
 .bar button.main { background: var(--ui); border-color: var(--ui); color: #fff; }
 .bar button.hot { background: var(--edit); border-color: var(--edit-line); }
+.bar button.due { background: var(--bad); border-color: var(--bad-line); color: var(--bad-line); font-weight: bold; }
 .bar input[type=date] { font: inherit; font-size: 14px; padding: 2px 6px; border: 1px solid var(--border);
   border-radius: 6px; background: var(--paper); color: var(--ink); }
 .bar .msg { color: var(--muted); font-size: 13px; }
@@ -119,6 +120,8 @@ body:not([data-tab="sizes"]) .sonly { display: none !important; }
 .fsec { background: var(--paper); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; }
 .fsec h3 { margin: 0 0 2px; font-size: 16px; }
 .fsec summary { cursor: pointer; }
+details.fsec.due { border-color: var(--bad-line); border-left: 4px solid var(--bad-line); background: var(--bad); }
+details.fsec.due > summary { color: var(--bad-line); }
 .hint { color: var(--muted); font-size: 12px; margin: 0 0 8px; display: block; }
 .field { display: block; margin: 6px 0; }
 .flabel { display: block; font-size: 13px; font-weight: bold; }

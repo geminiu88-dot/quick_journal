@@ -397,7 +397,8 @@ function genLines() {
   sec = "remind"; add("▲提醒：本周第" + isoWeek(DAY) + "周", "", false, "remind:head");
   items(S.remind, false);
   sec = "focus"; add("▲持续关注(客户工厂投诉/欠包装/测试未过/进度核对/船期预警/品质难点/会议/其他等跟踪)：", "", false, "focus:head");
-  items(S.focus, true);
+  if (S.focus.some(alive)) items(S.focus, true);
+  else add("无", "", false, "focus:empty");
   sec = "weekly"; add(LINE1, "", false, "line1");
   add("●●每周回顾：以下统计值每周5更新：" + mmdd(fromIso(S.weekDate)) + "更新", "", false, "weekly:head");
   WEEKLY.forEach(sp => { const r = specText(sp); add(r.t, r.bad, false, "w:" + sp[0]); });
@@ -857,8 +858,10 @@ function renderForm() {
   itemList(keyed("c2:head", section("C2目标客")), S.c2, false);
   itemList(keyed("remind:head", section("提醒", "如 W43 周一传未完日常清单表；新的一周第一天会自动换成新的周数。")), S.remind, false);
 
-  const wk = el("details", "fsec"); wk.open = DAY.getDay() === 5; wk.dataset.k = "weekly:head";
-  const sum = el("summary"); sum.append(el("b", "", "每周回顾"), "　上次更新 ", calc(() => mmdd(fromIso(S.weekDate))), "，周五按上方「周五更新统计」更新");
+  const due = weekDue();
+  const wk = el("details", "fsec" + (due ? " due" : "")); wk.open = DAY.getDay() === 5; wk.dataset.k = "weekly:head";
+  const sum = el("summary"); sum.append(el("b", "", "每周回顾"), "　上次更新 ", calc(() => mmdd(fromIso(S.weekDate))),
+    due ? "（待更新，请按上方「周五更新统计」）" : "，周五按上方「周五更新统计」更新");
   wk.append(sum); form.append(wk);
   WEEKLY.forEach(sp => { const g = el("div", "wgroup"); g.append(el("div", "wtitle", sp[0].replace(/^\*|：$/g, ""))); specFields(g, sp); wk.append(g); });
 
@@ -868,11 +871,13 @@ function renderForm() {
 
 // W.. reminders always carry this week's number; a new week also moves their plan to next Monday.
 // (Checked on every render, not only on the first day of a week: that day can be missed, e.g. after 导入现有日志.)
+const weekDue = () => !S.weekDate || S.weekDate < iso(lastFriday(DAY));
 function syncWeekItems() {
   const w = "W" + isoWeek(DAY), next = new Date(monday(DAY)); next.setDate(next.getDate() + 7);
   S.remind.forEach(x => { if (/^W\d+$/.test(x.start) && x.start !== w) { x.start = w; x.plan = mmdd(next); } });
   S.remind.forEach(sendReminder);
-  const wk = document.getElementById("week"); if (wk) wk.hidden = DAY.getDay() !== 5;
+  const wk = document.getElementById("week"), due = weekDue();
+  if (wk) { wk.hidden = DAY.getDay() !== 5 && !due; wk.classList.toggle("due", due); }
 }
 // 周一传未完日常清单表: the list is sent every Monday, no matter what (owner, 2026-12-01). The part after it is written by
 // the page from the downloads (TD().sends) of this week up to the journal's day: the first one, "1130已传" (later in the
@@ -1003,6 +1008,7 @@ function parseJournal(raw, mark = {}) {
       spec.filter(p => p.f).forEach((p, i) => { s.f[p.f] = (vals[i] || "").trim(); });
       read++; seen((sec === "daily" ? "d:" : "w:") + spec[0]); continue;
     }
+    if (sec === "focus" && t === "无") { read++; continue; }
     if (/^[+\-－–—]/.test(t)) {
       const x = parseItem(t, sec === "focus");
       const list = sec === "remind" ? s.remind : sec === "focus" ? s.focus : sec === "c1none" ? s.c1none : sec === "c2" ? s.c2 : pl && pl.items;

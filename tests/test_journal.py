@@ -316,3 +316,33 @@ def test_history_only_for_days_with_hours():
     j.pg.fill("#day", "2026-12-01")
     assert j.js("['2026-11-27' in S.days, '2026-11-27' in S.archive]") == [False, False]
     j.done()
+
+
+def test_empty_focus_outputs_wu_and_reimports_cleanly():
+    # owner, 2026-12-10: when 持续关注 has no active items, output 无 and ignore it on import
+    j = Journal("2026-12-10")
+    j.set("S.focus = []")
+    t = j.text()
+    idx = next(i for i, l in enumerate(t) if l.startswith("▲持续关注"))
+    assert t[idx + 1] == "无", t[idx:idx + 3]
+    p = j.js("() => { const r = parseJournal(journalText()); return { missed: r.missed, focus: r.s.focus.length, extra: r.s.extra }; }")
+    assert p == {"missed": [], "focus": 0, "extra": []}, p
+    j.done()
+
+
+def test_weekly_review_due_highlight():
+    # owner, 2026-12-10: #week button & weekly card turn red on Friday and stay visible+red if overdue
+    due = lambda j: j.js("[document.getElementById('week').classList.contains('due'), document.querySelector(\"details[data-k='weekly:head']\").classList.contains('due')]")
+    j = Journal("2026-11-26")                                           # Thursday, weekDate = 2026-11-20
+    assert j.pg.is_hidden("#week") and due(j) == [False, False]
+    j.open("2026-11-27")                                                # Friday before update: visible + red
+    assert not j.pg.is_hidden("#week") and due(j) == [True, True]
+    j.pg.click("#week")                                                 # updated on Friday: clears red
+    assert not j.pg.is_hidden("#week") and due(j) == [False, False]
+    j.set("S.weekDate = '2026-11-20'")                                  # simulate missed Friday, opened Monday
+    j.open("2026-11-30")
+    assert not j.pg.is_hidden("#week") and due(j) == [True, True]
+    j.pg.click("#week")                                                 # caught up on Monday: clears red & hides button
+    assert j.js("S.weekDate") == "2026-11-30"
+    assert j.pg.is_hidden("#week") and due(j) == [False, False]
+    j.done()

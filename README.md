@@ -32,7 +32,8 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   empty is left out of the journal together with its clause (the words from
   the ，；（ before it, e.g. "，船期预警2"); nothing turns red for it. Boxes
   marked 没有就空着 just stay empty. The label and date of the line always
-  stay. The client's 前/后 box is a plain text box.
+  stay. The client's 前/后 box is a plain text box. When ▲持续关注 has no
+  active items, it outputs `无` (ignored by 「导入现有日志」; owner, 2026-12-10).
 - **Each day keeps its own part** (owner, 2026-12-01): hours (工时 entries) and
   the ▲每日回顾 boxes are stored per day (last 60 days). Picking an earlier day
   shows that day as it was; a day never opened starts empty, with the last
@@ -41,10 +42,13 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   to-dos) are one shared list with their own dates. A day is only kept (its
   part and 「以前的日志」) when its 工时 total is above 0: a day only looked at
   is not kept. Nothing happens by itself on a new day.
-- **Friday: 「周五更新统计」** (only shown on Fridays; owner, 2026-12-01: not there
-  on Friday = not updated): after a confirm, ●●每周回顾's boxes start empty (old
-  values as grey hints), this week's 超30天样单数 becomes 上周, dated the
-  journal's day; its counts follow the items that day, then stay.
+- **Friday: 「周五更新统计」** (shown on Fridays, and kept visible whenever
+  overdue; owner, 2026-12-01 / 2026-12-10: not there on Friday = not updated):
+  when `weekDate` is before the latest Friday (on Friday before updating, or on
+  a later day if Friday's update was missed), both the 「周五更新统计」 button
+  and the 每周回顾 card highlight in red. After a confirm, ●●每周回顾's boxes
+  start empty (old values as grey hints), this week's 超30天样单数 becomes 上周,
+  dated the journal's day; its counts follow the items that day, then stay.
 - **`W..` reminders** always show the date's ISO week no. and next Monday as plan
   date. **周一传未完日常清单表**: the list is sent every Monday no matter what
   (owner, 2026-12-01); the page writes the rest of that line from the downloads
