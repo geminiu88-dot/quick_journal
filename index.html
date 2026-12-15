@@ -4,14 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>日志 BC组</title>
-<link rel="stylesheet" href="style.css?v=20261210">
+<link rel="icon" type="image/png" href="favicon.png?v=20261215">
+<link rel="icon" href="favicon.ico?v=20261215" sizes="any">
+<link rel="apple-touch-icon" href="favicon.png?v=20261215">
+<link rel="stylesheet" href="style.css?v=20261215">
 </head>
 <body>
 <div class="bar">
   <span class="tabs"><button id="tabJournal">日志</button><button id="tabTodo">日常清单</button><button id="tabEval">评估单</button><button id="tabErp">旧ERP书签</button><button id="tabSizes">尺码</button></span>
   日期 <input type="date" id="day" autocomplete="off">
   <span class="jonly"><button class="main" id="copy">复制日志</button>
-  <button id="week" title="周五：清空每周回顾的方框，日期和统计数字更新到今天">周五更新统计</button>
   <button id="hist">以前的日志</button>
   <button id="imp">导入现有日志</button>
   <button id="sample">格式范本</button>
@@ -75,13 +77,13 @@
 <div class="toast" id="toast"></div>
 
 <!-- the code, one file per area, loaded in this order (plain scripts, no build step: they share one global scope) -->
-<script src="js/dates.js?v=20261210"></script>
-<script src="js/sample.js?v=20261210"></script>
-<script src="js/journal.js?v=20261210"></script>
-<script src="js/default-xlsx.js?v=20261210"></script>
-<script src="js/todo.js?v=20261210"></script>
-<script src="js/xlsx.js?v=20261210"></script>
-<script src="js/eval.js?v=20261210"></script>
-<script src="js/start.js?v=20261210"></script>
+<script src="js/dates.js?v=20261215"></script>
+<script src="js/sample.js?v=20261215"></script>
+<script src="js/journal.js?v=20261215"></script>
+<script src="js/default-xlsx.js?v=20261215"></script>
+<script src="js/todo.js?v=20261215"></script>
+<script src="js/xlsx.js?v=20261215"></script>
+<script src="js/eval.js?v=20261215"></script>
+<script src="js/start.js?v=20261215"></script>
 </body>
 </html>

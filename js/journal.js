@@ -860,8 +860,13 @@ function renderForm() {
 
   const due = weekDue();
   const wk = el("details", "fsec" + (due ? " due" : "")); wk.open = DAY.getDay() === 5; wk.dataset.k = "weekly:head";
+  const wkBtn = el("button", due ? "due" : "", "周五更新统计");
+  wkBtn.id = "week"; wkBtn.type = "button";
+  wkBtn.title = "周五：清空每周回顾的方框，日期和统计数字更新到今天";
+  wkBtn.hidden = DAY.getDay() !== 5 && !due;
+  wkBtn.addEventListener("click", e => { e.preventDefault(); e.stopPropagation(); startWeeklyReview(); });
   const sum = el("summary"); sum.append(el("b", "", "每周回顾"), "　上次更新 ", calc(() => mmdd(fromIso(S.weekDate))),
-    due ? "（待更新，请按上方「周五更新统计」）" : "，周五按上方「周五更新统计」更新");
+    due ? "（待更新）" : DAY.getDay() === 5 ? "" : "，每周五更新", wkBtn);
   wk.append(sum); form.append(wk);
   WEEKLY.forEach(sp => { const g = el("div", "wgroup"); g.append(el("div", "wtitle", sp[0].replace(/^\*|：$/g, ""))); specFields(g, sp); wk.append(g); });
 
@@ -1074,8 +1079,8 @@ document.getElementById("copy").addEventListener("click", async () => {
 });
 
 // Friday (owner, 2026-12-01): the weekly review starts empty (old values as grey hints), this week's 超30天样单数 becomes
-// next week's 上周, dated the journal's day with the counts of that day. Only by this button, shown on Fridays.
-document.getElementById("week").addEventListener("click", () => {
+// next week's 上周, dated the journal's day with the counts of that day. Only by this button, shown on Fridays (and when overdue).
+function startWeeklyReview() {
   if (!confirm("清空每周回顾的方框，开始 " + T() + " 的每周回顾？（原来的值变成灰色提示）")) return;
   const prev = (S.prev ||= { f: {} }).f ||= {};
   fieldsOf(WEEKLY).forEach(k => { if (S.f[k]) prev[k] = S.f[k]; });
@@ -1084,7 +1089,7 @@ document.getElementById("week").addEventListener("click", () => {
   fieldsOf(WEEKLY).forEach(k => { S.f[k] = ""; });
   S.f.w15p = lastWeek;
   S.weekDate = today(); render(); toast("每周回顾已开始：" + T());
-});
+}
 
 const histDlg = document.getElementById("histDlg"), histSel = document.getElementById("histSel"), histText = document.getElementById("histText");
 document.getElementById("hist").addEventListener("click", () => {

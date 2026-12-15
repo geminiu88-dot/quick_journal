@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>尺码换算</title>
+<link rel="icon" type="image/png" href="favicon.png?v=20261215">
+<link rel="icon" href="favicon.ico?v=20261215" sizes="any">
+<link rel="apple-touch-icon" href="favicon.png?v=20261215">
 <style>
   /* same colours as the journal (index.html) */
   :root {
@@ -27,10 +30,14 @@
     font: 15px/1.6 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
   main { max-width: 1200px; margin: 16px auto; padding: 0 16px; }
   .doc { background: var(--paper); border: 1px solid var(--border); border-radius: 4px; padding: 20px 28px; margin-bottom: 16px; }
-  h2 { margin: 0 0 4px; font-size: 18px; display: flex; align-items: baseline; gap: 12px; }
-  h2 small { font-size: 13px; font-weight: normal; color: var(--muted); }
-  select { font: inherit; font-size: 13px; padding: 1px 4px; border: 1px solid var(--border); border-radius: 4px;
+  h2 { margin: 0 0 4px; font-size: 18px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; }
+  h2 small { font-size: 13px; font-weight: normal; color: var(--muted); display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  select, .btn { font: inherit; font-size: 13px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 4px;
     background: var(--paper); color: var(--ink); }
+  select { padding: 1px 4px; }
+  .btn { cursor: pointer; }
+  .btn:hover { border-color: var(--ui); }
+  .badge { font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--edit); border: 1px solid var(--edit-line); color: var(--ink); }
   .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
   /* one box per system; UK and US have a small switch for the part of their scale */
   .boxes { display: flex; flex-wrap: wrap; gap: 14px 28px; align-items: flex-start; }
@@ -57,7 +64,7 @@
 <body>
 <main>
   <div class="doc">
-    <h2>尺码换算 <small>尺码表：<select id="chart"></select></small></h2>
+    <h2>尺码换算 <small>尺码表：<select id="chart"></select><span id="customTag" class="badge" hidden>自定义</span><label class="btn">导入Excel<input type="file" id="xlsxIn" accept=".xlsx" hidden></label><button id="delChart" class="btn" type="button" hidden>删除此表</button></small></h2>
     <p class="hint">在任何一个框里输入尺码，其它框自动换算。</p>
     <div class="boxes" id="boxes"></div>
     <p class="hint" id="src" style="margin:0"></p>
@@ -78,6 +85,7 @@
         <li><b>mm 是公式：</b>mm 框里输入不到 60 的数当 cm 算（25 = 250 mm）。mm = EU ÷ 0.15（EU 巴黎码 1 码 = 2/3 cm，按楦长算）。凉鞋前面开口，鞋长和楦长差不多，所以这个数可以当鞋长/楦长看。它不是脚长：脚长一般比楦长短 10-20 mm。</li>
         <li><b>半码：</b>鞋子没有半码时，成人凉鞋/拖鞋一般取小一码（Crocs 官网也这么建议），童鞋取大一码（Crocs、Nike 童鞋表都这么写），包头鞋一般取大一码。出现半码时框下面会提示。</li>
         <li>各尺码制的原理（供参考）：UK 1 码 = 1/3 英寸（8.47 mm），小童到 13.5 以后又从 1 开始；US 大童 Y = 同号的 US 男。各品牌的余量和取整不一样，所以 EU、UK、US 用表不用公式。</li>
+        <li><b>导入客人尺码表（Excel）：</b>点「导入Excel」选 <code>.xlsx</code>（支持多工作表，每个有效工作表按工作表名加入「已导入（自定义）」；空白或非尺码表如 <code>说明</code> 会自动跳过；单表且表名为 <code>Sheet1</code>/<code>工作表1</code>/<code>尺码表</code> 时用文件名）。第一行写表头：<code>类别</code>（可选，如 宝宝/小童/大童/女鞋/男鞋）、尺码列（如 <code>AU</code>、<code>客人尺码</code>、<code>UK</code> 等，可多列）、<code>EU</code>（或 <code>欧码</code>）、<code>中底长(mm)</code>（可选，留空自动按 <code>EU ÷ 0.15</code> 算）。表只存在当前浏览器（不上传），同名表导入时覆盖旧表；点「删除此表」可删掉当前自定义表。</li>
       </ul>
     </details>
   </div>
@@ -314,14 +322,38 @@ var CHARTS = [{
   ]
 }];
 
-// mm from EU (EU / 0.15, whole mm); a range stays a range.
-CHARTS.forEach(function (c) {
+// mm from EU (EU / 0.15, whole mm) when mm isn't already given; a range stays a range.
+function initChart(c) {
   c.rows.forEach(function (r) {
-    if (r[1]) r[0] = r[1].split('-').map(function (e) { return Math.round(parseFloat(e) / 0.15); }).join('-');
+    if (r[1] && !r[0]) r[0] = r[1].split('-').map(function (e) { return Math.round(parseFloat(e) / 0.15); }).join('-');
   });
   c.boxes.forEach(function (b) { b.want = b.parts.length - 1; b.on = b.want; });   // adult part at first
-});
-var TAGS = {'男': 'M', '女': 'W'};
+}
+function rowTag(c, r) { return r[c.titles.length] || ''; }
+function partTag(label) { return label.indexOf('男') >= 0 ? 'M' : label.indexOf('女') >= 0 ? 'W' : ''; }
+
+var CUSTOM_KEY = 'sizes-custom-charts';
+function loadCustomCharts() {
+  try {
+    var list = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]');
+    if (Array.isArray(list)) list.forEach(function (c) {
+      if (!c || !c.name || !Array.isArray(c.titles) || !Array.isArray(c.boxes) || !Array.isArray(c.rows)) return;
+      c.custom = true;
+      initChart(c);
+      CHARTS.push(c);
+    });
+  } catch (e) {}
+}
+function saveCustomCharts() {
+  try {
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify(CHARTS.filter(function (c) { return c.custom; }).map(function (c) {
+      return { name: c.name, titles: c.titles, boxes: c.boxes, rows: c.rows };
+    })));
+  } catch (e) {}
+}
+
+CHARTS.forEach(initChart);
+loadCustomCharts();
 
 // 自动: the box you type in picks the chart, in this order; a chart that has
 // the exact size wins, else the one closest to it. EU: Birkenstock (adults),
@@ -336,6 +368,8 @@ var picked = -1;   // the size (row of the chart) shown in the boxes
 var typedIn = -1;  // the box the user typed in
 var sel = document.getElementById('chart');
 var boxes = document.getElementById('boxes');
+var delBtn = document.getElementById('delChart');
+var customTag = document.getElementById('customTag');
 
 function esc(s) {
   return String(s).replace(/[&<>"]/g, function (c) {
@@ -352,9 +386,20 @@ function gapTo(text, v) {
 
 // Build the boxes for the current chart.
 function build() {
-  sel.innerHTML = CHARTS.map(function (c, i) {
-    return '<option value="' + i + '"' + (c === mode ? ' selected' : '') + '>' + esc(c.name) + '</option>';
-  }).join('');
+  var hasCustom = CHARTS.some(function (c) { return c.custom; });
+  var opt = function (c, i, prefix) {
+    return '<option value="' + i + '"' + (c === mode ? ' selected' : '') + '>' + esc((prefix || '') + c.name) + '</option>';
+  };
+  if (hasCustom) {
+    var builtin = [], custom = [];
+    CHARTS.forEach(function (c, i) {
+      (c.custom ? custom : builtin).push(opt(c, i, c.custom ? '★ ' : ''));
+    });
+    sel.innerHTML = '<optgroup label="内置尺码表">' + builtin.join('') + '</optgroup>' +
+                    '<optgroup label="已导入（自定义）">' + custom.join('') + '</optgroup>';
+  } else {
+    sel.innerHTML = CHARTS.map(function (c, i) { return opt(c, i, ''); }).join('');
+  }
   boxes.innerHTML = mode.boxes.map(function (b, i) {
     var seg = b.parts.length < 2 ? '' : '<span class="seg" id="s' + i + '">' + b.parts.map(function (p, k) {
       return '<button onclick="pickPart(' + i + ',' + k + ')">' + esc(p[1]) + '</button>';
@@ -363,17 +408,23 @@ function build() {
            '<input id="b' + i + '" inputmode="decimal" autocomplete="off" oninput="typed(' + i + ')">' +
            '<div class="also" id="a' + i + '"></div></div>';
   }).join('');
+  delBtn.hidden = !mode.custom;
+  customTag.hidden = !mode.custom;
   picked = -1; typedIn = -1;
   show('');
 }
 // Another chart: same box and typed text, looked up in the new chart.
 sel.onchange = function () {
-  var box = typedIn, text = box >= 0 ? document.getElementById('b' + box).value : '';
-  mode = CHARTS[+sel.value];
+  var box = typedIn, label = box >= 0 ? mode.boxes[box].label : '', text = box >= 0 ? document.getElementById('b' + box).value : '';
+  mode = CHARTS[+sel.value] || CHARTS[0];
   chart = mode.auto ? BY('Nike') : mode;
-  try { localStorage.setItem('sizes-chart2', sel.value); } catch (e) {}
+  try { localStorage.setItem('sizes-chart2', CHARTS.indexOf(mode)); } catch (e) {}
   build();
-  if (box >= 0 && text) { document.getElementById('b' + box).value = text; typed(box); }
+  if (text) {
+    var next = mode.boxes.findIndex(function (b) { return b.label === label; });
+    if (next < 0 && box >= 0 && box < mode.boxes.length) next = box;
+    if (next >= 0) { document.getElementById('b' + next).value = text; typed(next); }
+  }
 };
 
 // A switch clicked: use that part of the scale in this box. If the size shown
@@ -388,11 +439,11 @@ function pickPart(i, k) {
 }
 
 // A size typed in box i: find that row, or the nearest. When a size is in
-// two tables, the one matching US 男/女 wins, then adults before kids.
+// two tables, the one matching 男/女 wins, then adults before kids.
 function typed(i) {
   var b = mode.boxes[i], part = b.parts[b.on], col = part[0];
-  var us = mode.boxes[mode.boxes.length - 1];   // typed elsewhere: the US box's 男/女 decides
-  var tag = TAGS[part[1]] || TAGS[us.parts[us.want][1]];
+  var us = mode.boxes[mode.boxes.length - 1];   // typed elsewhere: the last box's 男/女 decides
+  var tag = partTag(part[1]) || partTag(us.parts[us.want][1]);
   var text = document.getElementById('b' + i).value;
   var v = parseFloat(text);
   typedIn = i; picked = -1;
@@ -414,7 +465,7 @@ function typed(i) {
     chart.rows.forEach(function (r, n) {
       var g = gapTo(r[col], v);
       if (g === 0) hits++;
-      g += (tag && r[8] !== tag ? 0.001 : 0) + (r[8] === 'K' ? 0.0005 : 0);   // then adults before kids
+      g += (tag && rowTag(chart, r) !== tag ? 0.001 : 0) + (rowTag(chart, r) === 'K' ? 0.0005 : 0);   // then adults before kids
       if (g < best) { best = g; picked = n; }
     });
     if (picked >= 0 && best >= 0.01 && !cm && col !== 0) {
@@ -422,7 +473,7 @@ function typed(i) {
       // (kids one size up, adults one size down), like the 有半码 line says
       var lo = side(col, v, -1, tag), hi = side(col, v, 1, tag);
       if (lo >= 0 && hi >= 0) {
-        var kids = chart.rows[lo][8] === 'K' && chart.rows[hi][8] === 'K';
+        var kids = rowTag(chart, chart.rows[lo]) === 'K' && rowTag(chart, chart.rows[hi]) === 'K';
         picked = kids ? hi : lo;
         near = '表里没有 ' + chart.titles[col] + ' ' + text + '（只有 ' + chart.rows[lo][col] + ' 和 ' +
                chart.rows[hi][col] + '），' + (kids ? '童鞋取大一码：' : '成人凉鞋取小一码：') + chart.rows[picked][col];
@@ -442,14 +493,14 @@ function typed(i) {
 function closest(c, col, v, tag) {
   var best = Infinity;
   c.rows.forEach(function (r) {
-    var g = gapTo(r[col], v) + (tag && r[8] !== tag ? 0.001 : 0);
+    var g = gapTo(r[col], v) + (tag && rowTag(c, r) !== tag ? 0.001 : 0);
     if (g < best) best = g;
   });
   return best;
 }
 
 // The nearest row below (dir -1) or above (dir 1) v in column col, -1 if none;
-// among rows with the same value, the one matching tag (US 男/女) wins, then adults.
+// among rows with the same value, the one matching tag (男/女) wins, then adults.
 function side(col, v, dir, tag) {
   var found = -1, at = null;
   chart.rows.forEach(function (r, n) {
@@ -457,8 +508,8 @@ function side(col, v, dir, tag) {
     var ends = r[col].split('-').map(parseFloat), x = dir < 0 ? ends[ends.length - 1] : ends[0];
     if ((x - v) * dir <= 0) return;
     var better = at === null || (x - at) * dir < 0 ||
-                 (x === at && tag && r[8] === tag && chart.rows[found][8] !== tag) ||
-                 (x === at && chart.rows[found][8] === 'K' && r[8] !== 'K');   // then adults before kids
+                 (x === at && tag && rowTag(chart, r) === tag && rowTag(chart, chart.rows[found]) !== tag) ||
+                 (x === at && rowTag(chart, chart.rows[found]) === 'K' && rowTag(chart, r) !== 'K');   // then adults before kids
     if (better) { found = n; at = x; }
   });
   return found;
@@ -489,9 +540,209 @@ function show(near) {
     return i > 0 && /\.5/.test(t);   // not mm
   });
   document.getElementById('half').textContent = !half ? '' : '有半码：鞋子没有半码时，' +
-    (chart.rows[picked][8] === 'K' ? '童鞋取大一码（脚会长）。' : '成人凉鞋/拖鞋取小一码（前后开口有余量）；包头鞋一般取大一码。') +
+    (rowTag(chart, chart.rows[picked]) === 'K' ? '童鞋取大一码（脚会长）。' : '成人凉鞋/拖鞋取小一码（前后开口有余量）；包头鞋一般取大一码。') +
     '客人有规定就按客人的。';
 }
+
+// ---------- Excel (.xlsx) chart import ----------
+var X_RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+function xPipe(u8, stream) { return new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
+function xUnzip(buf) {
+  var u8 = new Uint8Array(buf), dv = new DataView(buf), e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) return Promise.reject(new Error('不是 xlsx 文件'));
+  var n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true), jobs = [];
+  for (var i = 0; i < n; i++) {
+    var method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true),
+        nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true),
+        clen = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    var name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    var start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    var raw = u8.subarray(start, start + csize);
+    p += 46 + nlen + xlen + clen;
+    (function (nm, m, r) {
+      jobs.push((m === 0 ? Promise.resolve(r.slice()) : xPipe(r, new DecompressionStream('deflate-raw'))).then(function (data) {
+        return { name: nm, data: data };
+      }));
+    })(name, method, raw);
+  }
+  return Promise.all(jobs);
+}
+function xColNum(ref) {
+  var n = 0, letters = ref.replace(/\d+/g, '');
+  for (var i = 0; i < letters.length; i++) n = n * 26 + letters.charCodeAt(i) - 64;
+  return n;
+}
+function xText(node) {
+  var s = '';
+  node.childNodes.forEach(function (c) {
+    if (c.localName === 't') s += c.textContent;
+    else if (c.localName === 'r') s += xText(c);
+  });
+  return s;
+}
+function normCell(v) {
+  return String(v == null ? '' : v).trim()
+    .replace(/\s*[–—~～]\s*/g, '-')
+    .replace(/\s*mm$/i, '')
+    .replace(/\s*#$/, '')
+    .trim();
+}
+function parseSheetRows(rows, name) {
+  if (rows.length < 2) throw new Error('至少要有表头和一行尺码数据');
+
+  var hdr = rows[0], dataRows = rows.slice(1);
+  var catCol = -1, mmCol = -1, euCol = -1, sizeCols = [];
+  var CAT_H = ['类别', '分类', '组别', '人群', '鞋类', 'category', 'group', 'type'];
+  var MM_H = ['mm', '中底长', '中底长(mm)', '中底长（mm）', '客人中底长', '鞋长', '鞋长(mm)', '楦长', 'insole', 'length'];
+  var EU_H = ['eu', 'eur', '欧码', '欧'];
+  Object.keys(hdr).map(Number).sort(function (a, b) { return a - b; }).forEach(function (col) {
+    var h = hdr[col].trim(), lo = h.toLowerCase();
+    if (!h) return;
+    if (catCol < 0 && CAT_H.indexOf(lo) >= 0) catCol = col;
+    else if (mmCol < 0 && (MM_H.indexOf(lo) >= 0 || h.indexOf('中底') >= 0 || lo.indexOf('mm') >= 0)) mmCol = col;
+    else if (euCol < 0 && EU_H.indexOf(lo) >= 0) euCol = col;
+    else sizeCols.push({ col: col, label: h });
+  });
+  if (!sizeCols.length && euCol < 0) throw new Error('找不到尺码列（需要 EU/欧码 或 AU/UK/US 等尺码列）');
+  if (!sizeCols.length && mmCol < 0) throw new Error('至少需要两列尺码才能换算');
+
+  var cats = [];
+  if (catCol >= 0) {
+    dataRows.forEach(function (cells) {
+      var c = String(cells[catCol] || '').trim();
+      if (c && cats.indexOf(c) < 0) cats.push(c);
+    });
+  }
+  var multiCat = cats.length > 1;
+  var titles = ['mm', 'EU'], outBoxes = [{ label: 'mm', parts: [[0, '']] }, { label: 'EU', parts: [[1, '']] }];
+  sizeCols.forEach(function (sc) {
+    if (multiCat) {
+      var parts = cats.map(function (cat) {
+        var idx = titles.length;
+        titles.push(sc.label + ' ' + cat);
+        return [idx, cat];
+      });
+      outBoxes.push({ label: sc.label, parts: parts });
+    } else {
+      var idx = titles.length;
+      titles.push(sc.label);
+      outBoxes.push({ label: sc.label, parts: [[idx, '']] });
+    }
+  });
+
+  var outRows = [];
+  dataRows.forEach(function (cells) {
+    var row = new Array(titles.length + 1).fill('');
+    if (mmCol >= 0) row[0] = normCell(cells[mmCol]);
+    if (euCol >= 0) row[1] = normCell(cells[euCol]);
+    var cat = catCol >= 0 ? String(cells[catCol] || '').trim() : '';
+    sizeCols.forEach(function (sc, k) {
+      var val = normCell(cells[sc.col]);
+      if (!val) return;
+      if (multiCat) {
+        var ci = cats.indexOf(cat);
+        if (ci >= 0) row[2 + k * cats.length + ci] = val;
+      } else {
+        row[2 + k] = val;
+      }
+    });
+    var hasVal = false;
+    for (var j = 0; j < titles.length; j++) if (row[j]) { hasVal = true; break; }
+    if (!hasVal) return;
+    row[titles.length] = cat.indexOf('男') >= 0 ? 'M'
+                       : cat.indexOf('女') >= 0 ? 'W'
+                       : /童|宝|幼|婴|kid|child|youth|baby|toddler|infant/i.test(cat) ? 'K' : '';
+    outRows.push(row);
+  });
+  if (!outRows.length) throw new Error('没有有效尺码行');
+
+  var out = { name: name, titles: titles, boxes: outBoxes, rows: outRows, custom: true };
+  initChart(out);
+  return out;
+}
+function parseChartsXlsx(buf, fileName) {
+  return xUnzip(buf).then(function (files) {
+    var get = function (nm) { return files.find(function (f) { return f.name === nm; }); };
+    var text = function (nm) { var f = get(nm); if (!f) throw new Error('xlsx 缺 ' + nm); return new TextDecoder().decode(f.data); };
+    var xml = function (s) { return new DOMParser().parseFromString(s, 'application/xml'); };
+    var wb = xml(text('xl/workbook.xml')), rels = xml(text('xl/_rels/workbook.xml.rels'));
+    var target = {};
+    [].forEach.call(rels.getElementsByTagName('Relationship'), function (r) {
+      target[r.getAttribute('Id')] = 'xl/' + r.getAttribute('Target').replace(/^\/+/, '').replace(/^xl\//, '');
+    });
+    var sheets = [].slice.call(wb.getElementsByTagName('sheet'));
+    if (!sheets.length) throw new Error('Excel 里没有工作表');
+    var ss = get('xl/sharedStrings.xml') ? [].map.call(xml(text('xl/sharedStrings.xml')).getElementsByTagName('si'), xText) : [];
+    var valid = [], skipped = [], firstErr = null;
+    sheets.forEach(function (sh) {
+      var sheetName = (sh.getAttribute('name') || '').trim() || 'Sheet';
+      var sheetFile = target[sh.getAttributeNS(X_RNS, 'id')];
+      if (!sheetFile || !get(sheetFile)) { skipped.push(sheetName); return; }
+      var sd = xml(text(sheetFile));
+      var rows = [];
+      [].forEach.call(sd.getElementsByTagName('row'), function (r) {
+        var cells = {}, any = false, seq = 0;
+        [].forEach.call(r.getElementsByTagName('c'), function (c) {
+          var ref = c.getAttribute('r'), col = ref ? xColNum(ref) : ++seq;
+          var t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], is = c.getElementsByTagName('is')[0];
+          var val = t === 's' ? (v ? ss[+v.textContent] || '' : '') : t === 'inlineStr' ? (is ? xText(is) : '') : (v ? v.textContent : '');
+          val = String(val == null ? '' : val).trim();
+          if (val) { cells[col] = val; any = true; }
+        });
+        if (any) rows.push(cells);
+      });
+      try {
+        valid.push({ sheetName: sheetName, chart: parseSheetRows(rows, sheetName) });
+      } catch (err) {
+        if (!firstErr) firstErr = err;
+        skipped.push(sheetName);
+      }
+    });
+    if (!valid.length) throw firstErr || new Error('Excel 里没有可识别的尺码表工作表');
+    if (valid.length === 1 && /^(sheet\d*|工作表\d*|尺码表)$/i.test(valid[0].sheetName)) {
+      valid[0].chart.name = fileName;
+    }
+    return { charts: valid.map(function (x) { return x.chart; }), skipped: skipped };
+  });
+}
+
+document.getElementById('xlsxIn').addEventListener('change', function (e) {
+  var f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  var name = f.name.replace(/\.xlsx$/i, '');
+  f.arrayBuffer().then(function (buf) {
+    return parseChartsXlsx(buf, name);
+  }).then(function (res) {
+    res.charts.forEach(function (c) {
+      var existing = CHARTS.findIndex(function (x) { return x.custom && x.name === c.name; });
+      if (existing >= 0) CHARTS[existing] = c;
+      else CHARTS.push(c);
+    });
+    mode = res.charts[0]; chart = mode;
+    saveCustomCharts();
+    try { localStorage.setItem('sizes-chart2', CHARTS.indexOf(mode)); } catch (err) {}
+    build();
+    document.getElementById('src').textContent = '已导入 ' + res.charts.length + ' 张表：' +
+      res.charts.map(function (c) { return c.name; }).join('、') +
+      (res.skipped.length ? '（跳过：' + res.skipped.join('、') + '）' : '');
+    var focusBox = mode.boxes.length > 1 ? 1 : 0;
+    document.getElementById('b' + focusBox).focus();
+  }).catch(function (err) {
+    document.getElementById('near').textContent = '导入失败：' + (err && err.message ? err.message : err);
+  });
+});
+
+delBtn.addEventListener('click', function () {
+  if (!mode.custom) return;
+  var idx = CHARTS.indexOf(mode);
+  if (idx >= 0) CHARTS.splice(idx, 1);
+  saveCustomCharts();
+  mode = CHARTS[0]; chart = BY('Nike');
+  try { localStorage.setItem('sizes-chart2', '0'); } catch (err) {}
+  build();
+  document.getElementById('b1').focus();
+});
 
 build();
 document.getElementById('b1').focus();

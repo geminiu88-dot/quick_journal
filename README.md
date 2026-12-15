@@ -42,13 +42,14 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   to-dos) are one shared list with their own dates. A day is only kept (its
   part and 「以前的日志」) when its 工时 total is above 0: a day only looked at
   is not kept. Nothing happens by itself on a new day.
-- **Friday: 「周五更新统计」** (shown on Fridays, and kept visible whenever
-  overdue; owner, 2026-12-01 / 2026-12-10: not there on Friday = not updated):
-  when `weekDate` is before the latest Friday (on Friday before updating, or on
-  a later day if Friday's update was missed), both the 「周五更新统计」 button
-  and the 每周回顾 card highlight in red. After a confirm, ●●每周回顾's boxes
-  start empty (old values as grey hints), this week's 超30天样单数 becomes 上周,
-  dated the journal's day; its counts follow the items that day, then stay.
+- **Friday: 「周五更新统计」** (on the 每周回顾 card header, 2026-12-11; shown
+  on Fridays, and kept visible whenever overdue; owner, 2026-12-01 / 2026-12-10:
+  not there on Friday = not updated): when `weekDate` is before the latest
+  Friday (on Friday before updating, or on a later day if Friday's update was
+  missed), both the 「周五更新统计」 button and the 每周回顾 card highlight in
+  red. After a confirm, ●●每周回顾's boxes start empty (old values as grey
+  hints), this week's 超30天样单数 becomes 上周, dated the journal's day; its
+  counts follow the items that day, then stay.
 - **`W..` reminders** always show the date's ISO week no. and next Monday as plan
   date. **周一传未完日常清单表**: the list is sent every Monday no matter what
   (owner, 2026-12-01); the page writes the rest of that line from the downloads
@@ -164,9 +165,13 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   size rule (kids the bigger, adults the smaller); when a half size is
   shown, a line says what to do without half sizes. Nike gives the same pair
   different EU/UK in its men's and women's tables, so both are kept and the
-  US 男/女 switch picks which wins. Client charts later: imported from Excel
-  and kept in the browser; never type a client's chart into the file (this
-  repo is public).
+  US 男/女 switch picks which wins. Client charts (2026-12-14): 「导入Excel」
+  reads every valid sheet of a `.xlsx` workbook (row 1 headers: optional
+  `类别`, size columns like `AU`/`UK`/`US`, `EU`, optional `中底长(mm)` falling
+  back to `EU ÷ 0.15`; blank/non-chart sheets are skipped), adds each under
+  `已导入（自定义）` with a `★` marker and `自定义` badge, and stores them in
+  `localStorage` (`sizes-custom-charts`), with 「删除此表」 to remove the
+  selected custom chart; never commit a client's chart into this public repo.
 - **评估单 tab** (sample evaluation, 鞋N评估单-客户-描述.txt): boxes for the
   values, the numbered text 1）…12） written by the page; 产品线 鞋1 夏季凉鞋 /
   鞋2 室内软拖鞋; names under 10） kept as chips. Saved on this PC with the

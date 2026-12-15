@@ -331,9 +331,10 @@ def test_empty_focus_outputs_wu_and_reimports_cleanly():
 
 
 def test_weekly_review_due_highlight():
-    # owner, 2026-12-10: #week button & weekly card turn red on Friday and stay visible+red if overdue
+    # owner, 2026-12-10 / 2026-12-11: #week button lives on the weekly card header, turns red with the card when due/overdue
     due = lambda j: j.js("[document.getElementById('week').classList.contains('due'), document.querySelector(\"details[data-k='weekly:head']\").classList.contains('due')]")
     j = Journal("2026-11-26")                                           # Thursday, weekDate = 2026-11-20
+    assert j.js("Boolean(document.querySelector(\"details[data-k='weekly:head'] > summary > #week\") && !document.querySelector('.bar #week'))")
     assert j.pg.is_hidden("#week") and due(j) == [False, False]
     j.open("2026-11-27")                                                # Friday before update: visible + red
     assert not j.pg.is_hidden("#week") and due(j) == [True, True]
