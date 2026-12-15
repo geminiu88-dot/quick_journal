@@ -2,15 +2,16 @@
 "use strict";
 
 // ---------- tabs and buttons ----------
+const PAGE_V = (document.currentScript && document.currentScript.src.match(/\?v=[^&]+/) || [""])[0];
 function tab(name) {
   document.body.dataset.tab = name;
   try { localStorage.setItem("journal-tab", name); } catch (e) {}
   if (name === "todo") renderTodo();
   if (name === "eval") renderEval();
   const erpFrame = document.getElementById("erpFrame");
-  if (name === "erp" && !erpFrame.src) erpFrame.src = "erp.html";
+  if (name === "erp" && !erpFrame.src) erpFrame.src = "erp.html" + PAGE_V;
   const sizesFrame = document.getElementById("sizesFrame");
-  if (name === "sizes" && !sizesFrame.src) sizesFrame.src = "sizes.html";
+  if (name === "sizes" && !sizesFrame.src) sizesFrame.src = "sizes.html" + PAGE_V;
 }
 document.getElementById("tabJournal").addEventListener("click", () => { tab("journal"); render(); });
 document.getElementById("tabTodo").addEventListener("click", () => tab("todo"));

@@ -12,6 +12,26 @@ def test_all_tabs_open():
     j.done()      # fails if any tab raised a script error
 
 
+def test_toolbar_hides_unrelated_controls_and_busts_iframe_cache():
+    j = Journal("2026-11-27")
+    expect = {
+        "tabJournal": (True, True),
+        "tabTodo": (True, True),
+        "tabEval": (False, True),
+        "tabErp": (False, False),
+        "tabSizes": (False, False),
+    }
+    for tid, (want_day, want_bak) in expect.items():
+        j.pg.click("#" + tid)
+        assert j.pg.locator("#day").is_visible() == want_day, tid
+        assert j.pg.locator("#export").is_visible() == want_bak, tid
+    # 尺码 iframe gets the ?v= cache-buster and renders the Excel import button
+    src = j.js("document.getElementById('sizesFrame').getAttribute('src')")
+    assert src and src.startswith("sizes.html?v="), src
+    assert j.pg.frame_locator("#sizesFrame").locator("#xlsxIn").count() == 1
+    j.done()
+
+
 def test_erp_and_sizes_pages_load():
     for page in ["erp.html", "sizes.html"]:
         Journal("2026-11-27", page=page).done()

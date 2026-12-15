@@ -93,7 +93,9 @@ body[data-tab="journal"] #tabJournal, body[data-tab="todo"] #tabTodo, body[data-
 body[data-tab="journal"] .tonly, body[data-tab="todo"] .jonly, body[data-tab="eval"] .tonly, body[data-tab="eval"] .jonly,
 body:not([data-tab="eval"]) .eonly, body[data-tab="erp"] .jonly, body[data-tab="erp"] .tonly,
 body:not([data-tab="erp"]) .xonly, body[data-tab="sizes"] .jonly, body[data-tab="sizes"] .tonly,
-body:not([data-tab="sizes"]) .sonly { display: none !important; }
+body:not([data-tab="sizes"]) .sonly,
+body[data-tab="eval"] .dayonly, body[data-tab="erp"] .dayonly, body[data-tab="sizes"] .dayonly,
+body[data-tab="erp"] .bakonly, body[data-tab="sizes"] .bakonly { display: none !important; }
 .xonly iframe, .sonly iframe { width: 100%; height: calc(100vh - 90px); border: 0; }
 .tabs button:not(:first-child) { margin-left: -1px; }
 .evhead { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
