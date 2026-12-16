@@ -265,8 +265,9 @@ function erpCopy() {
     "tr[data-smol-col-row] th{background:#edf7ed !important;border:1px solid #b2dfb6 !important;border-bottom:2px solid #2b8a3e !important;padding:3px 4px !important;text-align:center !important;vertical-align:middle !important;cursor:pointer !important;user-select:none !important;transition:background .12s}" +
     "tr[data-smol-col-row] th:hover{background:#d3f9d8 !important}" +
     "tr[data-smol-col-row] th.smol-col-on{background:#2b8a3e !important;color:#fff !important;border-color:#2b8a3e !important}" +
-    "tr[data-smol-col-row] label{display:inline-flex;align-items:center;justify-content:center;gap:3px;cursor:pointer;font:bold 12px sans-serif;color:inherit;margin:0;white-space:nowrap}" +
-    "tr[data-smol-col-row] input[type=checkbox]{margin:0;cursor:pointer;accent-color:#2b8a3e;width:14px;height:14px}" +
+    "tr[data-smol-col-row] label{display:inline-flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;font:bold 12px sans-serif;color:inherit;margin:0;white-space:nowrap;pointer-events:none}" +
+    "tr[data-smol-col-row] .smol-cb{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1.5px solid #2b8a3e;border-radius:3px;background:#fff;color:transparent;font:bold 11px/1 sans-serif;box-sizing:border-box}" +
+    "tr[data-smol-col-row] th.smol-col-on .smol-cb{background:rgba(255,255,255,.22);border-color:#fff;color:#fff}" +
     "[data-smol-col-head]{cursor:pointer !important}[data-smol-col-head]:hover{outline:2px dashed #2b8a3e !important;outline-offset:-2px}";
   document.head.appendChild(css);
 
@@ -298,9 +299,10 @@ function erpCopy() {
       th.setAttribute("data-smol-col-pick", pt + ":" + hc2);
       th.title = "点击勾选「" + tInfo.heads[hc2] + "」列";
       var lbl = document.createElement("label");
-      var cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.setAttribute("data-smol-col-cb", pt + ":" + hc2);
+      var cb = document.createElement("span");
+      cb.className = "smol-cb";
+      cb.setAttribute("aria-hidden", "true");
+      cb.textContent = "✓";
       var sp = document.createElement("span");
       sp.textContent = "选";
       lbl.appendChild(cb);
@@ -323,8 +325,8 @@ function erpCopy() {
     var on = !!pickedCols[colKey(tIdx, cIdx)];
     var chk = tInfo.checks[cIdx];
     if (chk) {
-      chk.cb.checked = on;
       chk.th.className = on ? "smol-col-on" : "";
+      chk.th.setAttribute("aria-checked", on ? "true" : "false");
       chk.span.textContent = on ? "已选" : "选";
     }
     var hCell = tInfo.headerRow.cells[cIdx];

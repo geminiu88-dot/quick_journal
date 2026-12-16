@@ -306,6 +306,8 @@ def test_table_column_pick_filter_copy_text_and_reader_mode():
         # Pick 月份 via checkbox row and 本周小结 via header cell click
         pg.locator("[data-smol-col-pick='0:0']").click()
         pg.locator("[data-smol-col-head='0:2']").click()
+        assert pg.locator("[data-smol-col-pick='0:0']").get_attribute("aria-checked") == "true"
+        assert pg.locator("[data-smol-col-pick='0:2']").get_attribute("aria-checked") == "true"
         assert pg.locator("#smol-col-n").text_content() == "2"
         assert pg.locator("#smol-col-panel").is_visible()
         assert pg.input_value("#smol-days") == "7"
