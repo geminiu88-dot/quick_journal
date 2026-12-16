@@ -146,6 +146,24 @@ function erpCopy() {
     return false;
   }
 
+  // Recognize real data tables (including ASP.NET GridViews with a nested
+  // pager <table> or cell mini-table) while skipping outer layout tables.
+  function isDataTable(tb) {
+    if (tb.rows.length < 2 || tb.rows[0].cells.length < 2) return false;
+    var thCount = tb.rows[0].querySelectorAll("th").length;
+    var inner = tb.querySelectorAll("table");
+    if (thCount >= 2) {
+      for (var i = 0; i < inner.length; i++) {
+        if (inner[i].rows.length >= 2 && inner[i].rows[0].querySelectorAll("th").length >= 2) return false;
+      }
+      return true;
+    }
+    for (var j = 0; j < inner.length; j++) {
+      if (inner[j].rows.length >= 2 && inner[j].rows[0].cells.length >= 2) return false;
+    }
+    return true;
+  }
+
   function doCopy(pickedNames, isSubset) {
     var boxes = {};
     var all = document.querySelectorAll("input, select, textarea");
@@ -161,10 +179,11 @@ function erpCopy() {
     var tbs = document.querySelectorAll("table");
     for (var t = 0; t < tbs.length; t++) {
       var tb = tbs[t];
-      if (tb.querySelector("table") || tb.rows.length < 2 || tb.rows[0].cells.length < 2) continue;
+      if (!isDataTable(tb)) continue;
       var rows = [];
       for (var r = 0; r < tb.rows.length; r++) {
         if (tb.rows[r].hasAttribute("data-smol-col-row")) continue;
+        if (r > 0 && tb.rows[r].cells.length < 2) continue;
         var row = [];
         for (var c = 0; c < tb.rows[r].cells.length; c++) row.push(cellText(tb.rows[r].cells[c]));
         rows.push(row);
@@ -213,12 +232,12 @@ function erpCopy() {
     byName[f.name].push(f);
   }
 
-  // Scan pickable innermost data tables (>= 2 rows, >= 2 cols).
+  // Scan pickable data tables (>= 2 rows, >= 2 cols).
   var pickTables = [];
   var allTbs = document.querySelectorAll("table");
   for (var ti = 0; ti < allTbs.length; ti++) {
     var tb = allTbs[ti];
-    if (tb.querySelector("table") || tb.rows.length < 2 || tb.rows[0].cells.length < 2) continue;
+    if (!isDataTable(tb)) continue;
     var headerRow = tb.rows[0];
     var heads = [];
     for (var hc = 0; hc < headerRow.cells.length; hc++) {
@@ -227,6 +246,7 @@ function erpCopy() {
     var dataRows = [];
     for (var dr = 1; dr < tb.rows.length; dr++) {
       var tr = tb.rows[dr];
+      if (tr.cells.length < 2) continue;
       var vals = [];
       var allParts = [];
       for (var dc = 0; dc < tr.cells.length; dc++) {
@@ -344,7 +364,7 @@ function erpCopy() {
     var rows = tInfo.el.rows;
     for (var r = 0; r < rows.length; r++) {
       var tr = rows[r];
-      if (tr === tInfo.checkRow || tr === tInfo.headerRow) continue;
+      if (tr === tInfo.checkRow || tr === tInfo.headerRow || tr.cells.length < 2) continue;
       var cell = tr.cells[cIdx];
       if (!cell) continue;
       saveCellLook(cell);

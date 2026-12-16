@@ -379,3 +379,54 @@ def test_table_column_pick_filter_copy_text_and_reader_mode():
         assert not errors, errors
     finally:
         ctx.close()
+
+
+def test_paged_gridview_inside_layout_table_is_recognized():
+    bms = _load_bookmarks()
+    copy_js = bms["复制本页"]
+    ctx = browser.browser().new_context()
+    paged_html = """<!doctype html><meta charset="utf-8"><title>客户总表测试</title>
+<table id="outer_layout">
+  <tr><td>搜索栏</td><td>工具栏</td></tr>
+  <tr><td colspan="2">
+    <table id="GridView1">
+      <tr><th>组长</th><th>业务</th><th>客户</th></tr>
+      <tr><td>甲</td><td>乙</td><td>TEST_A</td></tr>
+      <tr><td>丙</td><td>丁</td><td>TEST_B</td></tr>
+      <tr><td colspan="3"><table><tr><td><span>1</span></td><td><a>2</a></td><td><a>3</a></td></tr></table></td></tr>
+    </table>
+  </td></tr>
+</table>"""
+    ctx.route(
+        "http://erp.local/paged",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/html; charset=utf-8",
+            body=paged_html,
+        ),
+    )
+    pg = ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        pg.goto("http://erp.local/paged")
+        pg.evaluate(copy_js)
+
+        # Only GridView1 gets a checkbox row — not outer_layout, not the 1-row pager table
+        assert pg.locator("tr[data-smol-col-row]").count() == 1
+        assert pg.locator("#GridView1 tr[data-smol-col-row]").count() == 1
+
+        # Picking 客户 column with days=0 matches the 2 real data rows (pager row excluded)
+        pg.locator("[data-smol-col-pick='0:2']").click()
+        pg.fill("#smol-days", "0")
+        assert "匹配 2 / 2 行" in pg.locator("#smol-match-stat").text_content()
+
+        # Full copy also captures GridView1 with its 2 data rows (excluding pager)
+        pg.click("#smol-btn-go")
+        saved = json.loads(pg.evaluate("localStorage.getItem('smolFormCopy')"))
+        assert len(saved["tables"]) == 1
+        assert saved["tables"][0]["id"] == "GridView1"
+        assert saved["tables"][0]["rows"] == [["甲", "乙", "TEST_A"], ["丙", "丁", "TEST_B"]]
+        assert not errors, errors
+    finally:
+        ctx.close()
