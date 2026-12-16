@@ -182,8 +182,12 @@ exact format on the right, made from the form. 「复制日志」 copies that te
   bookmarks 复制本页 / 粘贴表单 / 填今天 / 🔍 (drag onto the bookmarks bar),
   with each one's version date. Since 2026-12-08 `erp.html` loads
   `erp/erp_*.js` directly and builds the `javascript:` links on page load
-  (no build step or `smol_system` dependency). This repo is public: no ERP
-  address, client data or names in it.
+  (no build step or `smol_system` dependency). Since 2026-12-16 (owner),
+  `复制本页` also injects a checkbox row above data tables so columns can be
+  picked, filtered by `最近 X 天` (default 7, `0` = all), copied as LLM-ready
+  text (`复制文本`), or opened in reader mode (`舒适查看`, journal palette
+  with color-coded dates and symbols). This repo is public: no ERP address,
+  client data or names in it.
 - Not done yet: other teams' formats.
 
 ## 日常清单 Excel

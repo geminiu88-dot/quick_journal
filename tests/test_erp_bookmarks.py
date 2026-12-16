@@ -215,18 +215,165 @@ def test_last_picked_select_all_cancel_and_full_copy():
         ctx.close()
 
 
-def test_table_only_page_copies_immediately():
+def test_table_only_page_enters_column_pick_and_full_copy():
     bms = _load_bookmarks()
     copy_js = bms["复制本页"]
     ctx, pg, errors = _setup_ctx()
     try:
         pg.goto("http://erp.local/table_only")
         pg.evaluate(copy_js)
+        assert pg.locator("#smol-copy-bar").is_visible()
+        assert pg.locator("tr[data-smol-col-row]").count() == 1
+        assert pg.locator("#smol-btn-last").count() == 0
+
+        # Clicking 复制全部 with 0 columns picked copies full table JSON and cleans up checkbox row
+        pg.click("#smol-btn-go")
         assert pg.locator("#smol-copy-bar").count() == 0
+        assert pg.locator("tr[data-smol-col-row]").count() == 0
         assert pg.locator("#smol-copy-box").is_visible()
         saved = json.loads(pg.evaluate("localStorage.getItem('smolFormCopy')"))
         assert saved["boxes"] == {}
         assert len(saved["tables"]) == 1
+        assert saved["tables"][0]["heads"] == ["客户", "数量"]
+        assert saved["tables"][0]["rows"] == [["TEST1", "50"]]
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
+def test_table_column_pick_filter_copy_text_and_reader_mode():
+    bms = _load_bookmarks()
+    copy_js = bms["复制本页"]
+    ctx = browser.browser().new_context()
+    # Build a synthetic ASP.NET-like table with dates relative to today so the
+    # 7-day filter is deterministic regardless of wall-clock date.
+    from datetime import date, timedelta
+
+    today = date.today()
+    d_recent = today - timedelta(days=3)
+    d_edge = today - timedelta(days=7)
+    d_old = today - timedelta(days=25)
+    d_future = today + timedelta(days=5)
+
+    summary_html = f"""<!doctype html><meta charset="utf-8"><title>客户小结测试</title>
+<form>
+  <select name="year_filter"><option value="2026" selected>2026</option></select>
+</form>
+<table id="grid">
+  <tr><th>月份</th><th>互动简评</th><th>本周小结</th><th>编辑者</th><th>完成日期</th></tr>
+  <tr>
+    <td>{d_recent.month}</td>
+    <td>{d_recent.strftime('%Y%m%d')}客人确认 + 4款3000双 → 待回样</td>
+    <td>{d_recent.strftime('%m%d')}推进OK，- 包装待定？</td>
+    <td>甲</td>
+    <td>{d_recent.strftime('%Y-%m-%d')} 10:00</td>
+  </tr>
+  <tr>
+    <td>{d_edge.month}</td>
+    <td>{d_edge.strftime('%m%d')}边缘第7天记录 ○ 跟进中</td>
+    <td>{d_edge.strftime('%m%d')}确认1200双！</td>
+    <td>乙</td>
+    <td>{d_edge.strftime('%Y-%m-%d')} 09:00</td>
+  </tr>
+  <tr>
+    <td>{d_old.month}</td>
+    <td>{d_old.strftime('%m%d')}很久以前的记录，下周计划{d_future.strftime('%m%d')}</td>
+    <td>{d_old.strftime('%m%d')}旧小结</td>
+    <td>丙</td>
+    <td>{d_old.strftime('%Y-%m-%d')} 08:00</td>
+  </tr>
+</table>"""
+
+    ctx.route(
+        "http://erp.local/summary",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/html; charset=utf-8",
+            body=summary_html,
+        ),
+    )
+    pg = ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        pg.goto("http://erp.local/summary")
+        pg.evaluate(copy_js)
+
+        # Checkbox row injected directly above header row
+        assert pg.locator("tr[data-smol-col-row]").count() == 1
+        assert pg.locator("#smol-col-panel").is_hidden()
+
+        # Pick 月份 via checkbox row and 本周小结 via header cell click
+        pg.locator("[data-smol-col-pick='0:0']").click()
+        pg.locator("[data-smol-col-head='0:2']").click()
+        assert pg.locator("#smol-col-n").text_content() == "2"
+        assert pg.locator("#smol-col-panel").is_visible()
+        assert pg.input_value("#smol-days") == "7"
+        assert "匹配 2 / 3 行" in pg.locator("#smol-match-stat").text_content()
+
+        # Setting days to 0 matches all 3 rows; back to 7 matches 2
+        pg.fill("#smol-days", "0")
+        assert "匹配 3 / 3 行" in pg.locator("#smol-match-stat").text_content()
+        pg.fill("#smol-days", "7")
+        assert "匹配 2 / 3 行" in pg.locator("#smol-match-stat").text_content()
+
+        # Clear columns hides colPanel, then re-pick 3 columns
+        pg.click("#smol-btn-clearcols")
+        assert pg.locator("#smol-col-n").text_content() == "0"
+        assert pg.locator("#smol-col-panel").is_hidden()
+
+        pg.locator("[data-smol-col-pick='0:0']").click()
+        pg.locator("[data-smol-col-pick='0:1']").click()
+        pg.locator("[data-smol-col-pick='0:2']").click()
+
+        # Test 复制文本: intercept execCommand('copy') to inspect clipboard payload
+        pg.evaluate("""() => {
+            window.__copied = '';
+            const orig = document.execCommand.bind(document);
+            document.execCommand = (cmd) => {
+                if (cmd === 'copy' && document.activeElement) window.__copied = document.activeElement.value || '';
+                return orig(cmd);
+            };
+        }""")
+        pg.click("#smol-btn-text")
+        assert pg.locator("#smol-copy-bar").count() == 0
+        assert pg.locator("tr[data-smol-col-row]").count() == 0
+        copied = pg.evaluate("window.__copied")
+        assert "最近 7 天 · 2/3 条" in copied
+        assert "推进OK" in copied
+        assert "边缘第7天记录" in copied
+        assert "旧小结" not in copied
+
+        # Re-open pick mode and test 舒适查看 (reader mode in new tab)
+        pg.evaluate(copy_js)
+        pg.locator("[data-smol-col-pick='0:0']").click()
+        pg.locator("[data-smol-col-pick='0:1']").click()
+        pg.locator("[data-smol-col-pick='0:2']").click()
+        with ctx.expect_page() as pop_info:
+            pg.click("#smol-btn-read")
+        reader = pop_info.value
+        reader.wait_for_load_state("domcontentloaded")
+        reader_errors = []
+        reader.on("pageerror", lambda e: reader_errors.append(str(e)))
+
+        assert "显示 2 / 3 条" in reader.locator("#r-stat").text_content()
+        assert reader.locator(".card").count() == 2
+        # Verify symbol & date color-coding classes rendered
+        assert reader.locator(".tok-date.recent").count() >= 2
+        assert reader.locator(".tok-pos").count() >= 2
+        assert reader.locator(".tok-neg").count() >= 2
+        assert reader.locator(".tok-mid").count() >= 2
+        assert reader.locator(".tok-arr").count() >= 1
+        assert reader.locator(".tok-num").count() >= 2
+
+        # Live filter inside 舒适查看: set days to 0 -> 3 cards, keyword filter -> 1 card
+        reader.fill("#r-days", "0")
+        assert reader.locator(".card").count() == 3
+        reader.fill("#r-q", "旧小结")
+        assert reader.locator(".card").count() == 1
+        reader.close()
+
+        assert not reader_errors, reader_errors
         assert not errors, errors
     finally:
         ctx.close()
